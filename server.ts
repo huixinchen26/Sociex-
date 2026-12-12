@@ -1011,8 +1011,9 @@ ${regionText ? `框选区域解析文本/表格结构：\n${regionText}` : '请�
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`ScholarCodex server running at http://0.0.0.0:${PORT}`);
+  const host = process.env.SOCIEX_HOST || '0.0.0.0';
+  app.listen(PORT, host, () => {
+    console.log(`ScholarCodex server running at http://${host}:${PORT}`);
   });
 }
 

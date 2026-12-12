@@ -1,3 +1,4 @@
+import { citedPassage, type LiteratureDiff } from './literatureDiff';
 import {
   EXTRA_TRACE_REFS,
   LITERATURE_CARDS,
@@ -15,6 +16,8 @@ export interface SynthesisCitationBadge {
 }
 
 export interface SynthesisParagraph {
+  diff?: LiteratureDiff;
+  evidenceBaseline?: string;
   id: string;
   moveType: AcademicMoveType;
   moveTitle: string;
@@ -159,7 +162,7 @@ export function buildBibliographyList(
     sec.paragraphs.forEach((p) => {
       let match: RegExpExecArray | null;
       while ((match = citeRegex.exec(p.content)) !== null) {
-        const id = match[1];
+        const id = citedPassage(p.diff, match[1])?.paperId ?? match[1];
         if (!seen.has(id)) {
           seen.add(id);
           orderedIds.push(id);
@@ -182,7 +185,7 @@ export function buildBibliographyList(
         return {
           traceTargetId: id,
           formattedReference: `${card.authors}（${card.year}）. ${cleanTitle}. ${card.journal}, ${card.pages}.`,
-          citedPages: `原文引证页码：${card.sourceExcerpt.page}`
+          citedPages: `文献主摘录：${card.sourceExcerpt.page}`
         };
       }
       const extra = EXTRA_TRACE_REFS[id];

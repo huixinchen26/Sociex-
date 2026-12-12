@@ -154,9 +154,21 @@ function PdfPageCanvas({
     width: 720,
     height: 980
   });
+  const [targetWidth, setTargetWidth] = useState(0);
+  useEffect(() => {
+    const page = canvasRef.current?.parentElement?.parentElement;
+    if (!page) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const width = Math.min(740, Math.floor(entry.contentRect.width) - 2);
+      if (width > 0) setTargetWidth(width);
+    });
+    observer.observe(page);
+    return () => observer.disconnect();
+  }, []);
   const [rendering, setRendering] = useState<boolean>(true);
 
   useEffect(() => {
+    if (!targetWidth) return;
     let cancelled = false;
     let renderTask: pdfjsLib.RenderTask | null = null;
 
@@ -166,7 +178,6 @@ function PdfPageCanvas({
         const page = await pdfProxy.getPage(pageNumber);
         if (cancelled) return;
         const baseViewport = page.getViewport({ scale: 1 });
-        const targetWidth = 740;
         const scale = targetWidth / baseViewport.width;
         const viewport = page.getViewport({ scale });
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -236,14 +247,14 @@ function PdfPageCanvas({
       renderTask?.cancel();
       onCanvasMounted(pageNumber, null);
     };
-  }, [pdfProxy, pageNumber, onCanvasMounted]);
+  }, [pdfProxy, pageNumber, onCanvasMounted, targetWidth]);
 
   return (
     <div
       className={`relative mx-auto overflow-hidden rounded-lg border border-[#E2E8F0] shadow-xs ${
         warmPaper ? 'bg-[#FAF6EE]' : 'bg-white'
       }`}
-      style={{ width: dims.width, minHeight: dims.height }}
+      style={{ width: dims.width + 2, maxWidth: '100%', minHeight: dims.height }}
     >
       <canvas
         ref={canvasRef}
@@ -411,6 +422,7 @@ export function ImmersiveReaderView({
   onSyncToDictionary,
   onPushInsightsToTopic
 }: ImmersiveReaderViewProps) {
+  const [showCompanion, setShowCompanion] = useState(false);
   const [leftModeTab, setLeftModeTab] = useState<'overview' | 'pdf'>('overview');
   const [paperMenuOpen, setPaperMenuOpen] = useState<boolean>(false);
   const [rightTab, setRightTab] = useState<'qa' | 'notes'>('qa');
@@ -517,8 +529,10 @@ export function ImmersiveReaderView({
     }
     const matched = allAvailablePapers.find((d) => d.paperId === activePaperId);
     if (matched) return matched;
-    return BUILTIN_READER_PAPERS['card-chen-2020'];
-  }, [activePaperId, uploadedPdfs, allAvailablePapers]);
+    const overview = paperOverviews[activePaperId] ??
+      resolvePaperOverview(activePaperId, cards, extraRefs, extraPapers);
+    return buildFallbackReaderDoc(activePaperId, overview);
+  }, [activePaperId, uploadedPdfs, allAvailablePapers, paperOverviews, cards, extraRefs, extraPapers]);
 
   const currentOverview: PaperOverviewProfile = useMemo(() => {
     if (paperOverviews[currentDoc.paperId]) {
@@ -668,6 +682,7 @@ export function ImmersiveReaderView({
   // Cross-tab citation jump: switches from Overview to PDF tab automatically before scrolling
   const navigateToCitationOrPage = useCallback(
     (pageNumber: number, anchorId?: string, quoteHint?: string) => {
+      setShowCompanion(false);
       if (leftModeTab !== 'pdf') {
         pendingJumpRef.current = { pageNumber, anchorId, quoteHint };
         setLeftModeTab('pdf');
@@ -705,6 +720,7 @@ export function ImmersiveReaderView({
       handledJumpIdRef.current = targetJump.requestId;
       const desiredTab = targetJump.targetTab ?? 'pdf';
       setLeftModeTab(desiredTab);
+      setShowCompanion(!!targetJump.focusQaInput);
 
       if (targetJump.focusQaInput) {
         setRightTab('qa');
@@ -829,6 +845,7 @@ export function ImmersiveReaderView({
       };
 
       onAddUploadedPdf({ doc, pdfData: bytes });
+      setShowCompanion(false);
       onSelectPaper(paperId);
       setPaperMenuOpen(false);
       showToast(`已导入《${cleanTitle}》（共 ${numPages} 页），支持自由划词提问与框选图谱解析`);
@@ -952,6 +969,7 @@ export function ImmersiveReaderView({
       bodyText: '可点击下方「同步至研究课题」将其纳入观点图谱或概念词典。',
       createdAt: '刚刚'
     });
+    setShowCompanion(true);
     setRightTab('notes');
     window.getSelection()?.removeAllRanges();
     setSelectionBar(null);
@@ -1003,6 +1021,7 @@ export function ImmersiveReaderView({
       pageNumber: selectionBar.pageNumber
     });
 
+    setShowCompanion(true);
     setRightTab('notes');
     window.getSelection()?.removeAllRanges();
     setSelectionBar(null);
@@ -1040,6 +1059,7 @@ export function ImmersiveReaderView({
     setAttachedExcerpt(null);
     setLastFailedAsk(null);
     setIsAskingAi(true);
+    setShowCompanion(true);
     setRightTab('qa');
 
     setTimeout(() => {
@@ -1312,6 +1332,7 @@ export function ImmersiveReaderView({
 
     onUpdateMessages(currentDoc.paperId, (prev) => [...prev, userSliceMsg]);
     setSnipMode(false);
+    setShowCompanion(true);
     setRightTab('qa');
     setIsAskingAi(true);
 
@@ -1548,7 +1569,7 @@ export function ImmersiveReaderView({
   }, [dragBox]);
 
   return (
-    <div className="relative flex h-full min-h-0 flex-1 flex-col bg-[#F8FAFC]">
+    <div className="reader-studio relative flex h-full min-h-0 min-w-0 flex-1 flex-col bg-[#F8FAFC]" data-companion={showCompanion}>
       {/* Hidden local PDF file input */}
       <input
         ref={fileInputRef}
@@ -1570,7 +1591,7 @@ export function ImmersiveReaderView({
       )}
 
       {/* Top Minimalist Reader & Overview Toolbar */}
-      <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-[#E7E3DA] bg-white px-4">
+      <header className="reader-head flex h-12 shrink-0 items-center justify-between gap-3 border-b border-[#E7E3DA] bg-white px-4">
         {/* Left: Dual-Mode Tab Switcher + Paper Switcher + Page Jumper (PDF mode) */}
         <div className="flex min-w-0 items-center gap-2.5">
           {/* Dual-Tab Switcher: 概览与速读 | PDF 原文精读 */}
@@ -1584,6 +1605,7 @@ export function ImmersiveReaderView({
               role="tab"
               aria-selected={leftModeTab === 'overview'}
               onClick={() => {
+                setShowCompanion(false);
                 setLeftModeTab('overview');
                 setSnipMode(false);
                 setSelectionBar(null);
@@ -1600,7 +1622,7 @@ export function ImmersiveReaderView({
               type="button"
               role="tab"
               aria-selected={leftModeTab === 'pdf'}
-              onClick={() => setLeftModeTab('pdf')}
+              onClick={() => {setShowCompanion(false); setLeftModeTab('pdf');}}
               className={`rounded-md px-2.5 py-1 text-[11.5px] font-medium transition-colors whitespace-nowrap ${
                 leftModeTab === 'pdf'
                   ? 'bg-[#18181B] text-[#FAF9F6] shadow-2xs'
@@ -1611,7 +1633,7 @@ export function ImmersiveReaderView({
             </button>
           </div>
 
-          <div className="relative min-w-0" ref={paperMenuRef}>
+          <div className="reader-menu relative min-w-0" ref={paperMenuRef}>
             <button
               type="button"
               onClick={() => setPaperMenuOpen((o) => !o)}
@@ -1658,6 +1680,7 @@ export function ImmersiveReaderView({
                         key={doc.paperId}
                         type="button"
                         onClick={() => {
+                          setShowCompanion(false);
                           onSelectPaper(doc.paperId);
                           setPaperMenuOpen(false);
                         }}
@@ -1689,7 +1712,7 @@ export function ImmersiveReaderView({
 
           {/* Page Navigation (PDF mode only) */}
           {leftModeTab === 'pdf' && (
-            <div className="hidden sm:flex items-center gap-1 rounded-lg border border-[#E7E3DA] bg-[#FAF9F6] px-1.5 py-1">
+            <div className="reader-paging hidden sm:flex items-center gap-1 rounded-lg border border-[#E7E3DA] bg-[#FAF9F6] px-1.5 py-1">
               <button
                 type="button"
                 onClick={() => stepPage(-1)}
@@ -1715,7 +1738,7 @@ export function ImmersiveReaderView({
 
         {/* Center: 3-Color Semantic Highlighter + Multimodal Snip + Warm Paper Toggle (PDF mode only) */}
         {leftModeTab === 'pdf' ? (
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="reader-tools flex shrink-0 items-center gap-2">
             <div
               className="hidden xl:flex items-center gap-1 rounded-lg border border-[#E7E3DA] bg-[#FAF9F6] p-1"
               title="语义荧光笔颜色（划选原文时自动应用）"
@@ -1749,7 +1772,9 @@ export function ImmersiveReaderView({
 
             <button
               type="button"
+              aria-label="框选图表解析"
               onClick={() => {
+                setShowCompanion(false);
                 setSnipMode((v) => !v);
                 setSelectionBar(null);
               }}
@@ -1778,13 +1803,13 @@ export function ImmersiveReaderView({
             </button>
           </div>
         ) : (
-          <div className="hidden xl:flex items-center gap-2 text-[11.5px] text-[#78716C]">
+          <div className="reader-hint hidden xl:flex items-center gap-2 text-[11.5px] text-[#78716C]">
             <span>单篇文献概览与伴读主页 · 右侧点击角标可直达 PDF 定位</span>
           </div>
         )}
 
         {/* Right: Export & Push to Topic Canvas */}
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="reader-actions flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
@@ -1796,6 +1821,7 @@ export function ImmersiveReaderView({
 
           <button
             type="button"
+            aria-label="导出批注笔记"
             onClick={handleExportReaderNotes}
             className="inline-flex items-center gap-1.5 rounded-lg border border-[#E7E3DA] bg-white px-2.5 py-1.5 text-xs font-medium text-[#27272A] transition-colors hover:bg-[#FAF9F6] whitespace-nowrap"
           >
@@ -1805,6 +1831,7 @@ export function ImmersiveReaderView({
 
           <button
             type="button"
+            aria-label="推送至课题画布"
             onClick={handlePushAllNotesToTopic}
             className="inline-flex items-center gap-1.5 rounded-lg bg-[#4F46E5] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-indigo-700 whitespace-nowrap"
           >
@@ -1812,12 +1839,16 @@ export function ImmersiveReaderView({
             <span>推送至课题画布</span>
           </button>
         </div>
+        <button type="button" aria-expanded={showCompanion} aria-controls="reader-companion"
+          className="reader-switch" onClick={() => setShowCompanion(open => !open)}>
+          {showCompanion ? '返回文献' : '问答与批注'}
+        </button>
       </header>
 
       {/* Main Split Workspace: Left 65% (Overview Hub OR PDF Canvas) + Right 35% Chat Paper Companion */}
-      <div className="flex min-h-0 flex-1 overflow-hidden">
+      <div className="reader-panes flex min-h-0 flex-1 overflow-hidden">
         {/* Left 65% Column */}
-        <section className="relative flex min-h-0 w-[65%] flex-col">
+        <section className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           {leftModeTab === 'overview' ? (
             <PaperOverviewPanel
               profile={currentOverview}
@@ -1841,7 +1872,7 @@ export function ImmersiveReaderView({
           ) : (
             <>
               {/* Sub-strip: Key page quick-jump pills & snip mode instruction */}
-              <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#E2E8F0]/80 bg-white/80 px-5 py-1.5 text-[11px] text-[#64748B]">
+              <div className="reader-anchors flex shrink-0 items-center justify-between gap-3 border-b border-[#E2E8F0]/80 bg-white/80 px-5 py-1.5 text-[11px] text-[#64748B]">
             <div className="flex items-center gap-1.5 overflow-x-auto">
               <span className="shrink-0 text-[#94A3B8]">核心页锚点：</span>
               {currentDoc.pages.map((pg) => {
@@ -1991,7 +2022,7 @@ export function ImmersiveReaderView({
                       </div>
 
                       {/* Two-Column Editorial Prose Grid */}
-                      <div className="grid grid-cols-1 gap-7 md:grid-cols-2">
+                      <div className="reader-columns grid grid-cols-1 gap-7">
                         <div className="space-y-4">
                           {normalCol1.map((block) => (
                             <div
@@ -2232,7 +2263,7 @@ export function ImmersiveReaderView({
         </section>
 
         {/* Right 35% NotebookLM Companion Drawer */}
-        <aside className="flex min-h-0 w-[35%] min-w-[340px] flex-col border-l border-[#E2E8F0] bg-white">
+        <aside id="reader-companion" className="flex min-h-0 w-[35%] min-w-[340px] flex-col border-l border-[#E2E8F0] bg-white">
           {/* Underline Dual-Tab Switcher */}
           <div className="shrink-0 border-b border-[#E2E8F0] px-4">
             <nav aria-label="精读伴读面板" className="flex items-center gap-5">
@@ -2389,7 +2420,7 @@ export function ImmersiveReaderView({
                         <div className="mb-2 flex items-center justify-between gap-2">
                           <span className="text-[10.5px] font-medium text-[#64748B]">
                             {msg.scopeMode === 'strict_paper'
-                              ? '🔒 原文严格溯源'
+                              ? (uploadedPdfs[currentDoc.paperId] ? '当前 PDF 引文' : '预置精读材料 · 引文待核对')
                               : '🔗 跨文献对照分析'}{' '}
                             · {msg.timestamp}
                           </span>
