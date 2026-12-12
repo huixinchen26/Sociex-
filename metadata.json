@@ -1,6 +1,0 @@
-{
-  "name": "ScholarCodex · 社科研究工作台",
-  "description": "面向社会科学文献综述的现代极简 AI Agent 协作工作台原型",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}
