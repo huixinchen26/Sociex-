@@ -6,3 +6,6 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Keep the independent design preview out of Vite’s Tailwind scan during review.
+/ui-preview/
