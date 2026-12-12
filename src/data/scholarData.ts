@@ -1,3 +1,4 @@
+import { uberPassage, riderPassage, comparisonInterpretation } from './passageEvidence';
 export type CardStance = 'neutral' | 'adopted' | 'tension';
 
 export type TensionRelation = '条件性成立' | '理论修正' | '经验反驳' | '边界限定';
@@ -57,6 +58,7 @@ export interface WikiEntry {
 }
 
 export interface LiteratureCard {
+  summaryOnly?: boolean;
   id: string;
   citationIndex: number;
   title: string;
@@ -461,7 +463,7 @@ export const LITERATURE_CARDS: LiteratureCard[] = [
   {
     id: 'card-rosenblat-2016',
     citationIndex: 1,
-    title: 'Algorithmic Labor and Information Asymmetries（《算法霸权》实证基准）',
+    title: uberPassage.title,
     authors: 'Alex Rosenblat & Luke Stark',
     authorsYearShort: 'Rosenblat & Stark, 2016',
     journal: 'International Journal of Communication',
@@ -470,11 +472,10 @@ export const LITERATURE_CARDS: LiteratureCard[] = [
     explanationPath: 'path-tech',
     subQuestions: ['q1', 'q3'],
     graphNodeId: 'lit-rosenblat',
-    oneLineAnswer:
-      '平台通过盲派界面、动态溢价“诱饵”与低星自动停权实现了去人际化的纯粹软件控制，零工在信息不对称下呈原子化顺从。',
+    oneLineAnswer: uberPassage.claim,
     crossContextWarning: '⚠️ 不可无条件外推至中国专送骑手：北美样本无实体站点与多层代理商转包结构。',
     basis: {
-      field: '2014-16 北美网约车市场',
+      field: '北美网约车司机',
       method: '数字民族志 / 论坛文本分析',
       theory: '信息不对称与算法管理',
       coreConcept: '去人际化控制',
@@ -497,26 +498,16 @@ export const LITERATURE_CARDS: LiteratureCard[] = [
       { text: '软件界面取代中层人类管理者，劳动者高度原子化且议价能力被系统剥夺。' }
     ],
     sourceExcerpt: {
-      page: 'p. 3761, p. 3774',
-      precisePage: 'p. 3761',
-      quote:
-        '“Through blind passenger acceptance and opaque surge predictions, the platform exercises managerial control via software design while legally framing drivers as autonomous contractors.”',
-      highlightPhrases: [
-        'blind passenger acceptance',
-        'managerial control via software design',
-        'autonomous contractors'
-      ],
-      quoteTranslation:
-        '中文意译：平台通过盲派接单设计与不透明的动态溢价预测，在法律上将司机界定为独立承包商的同时，借助软件界面架构行使实质性的管理控制。',
-      contextNote: '方法论局限：基于北美独立承包商制度，外推至中国专送外包体系存在制度错位。'
+      page: uberPassage.locator, precisePage: uberPassage.locator,
+      quote: uberPassage.quote, highlightPhrases: [uberPassage.quote],
+      quoteTranslation: uberPassage.claim, contextNote: uberPassage.context
     },
     operationalization: [
       { indicator: '界面信息不对称度', measurement: '接单前目的地与预估车费隐藏比例（盲派设计）' },
       { indicator: '行为助推（Nudge）机制', measurement: '下线前“再接一单”弹窗诱导频率' },
       { indicator: '去人际化惩戒阈值', measurement: '评分低于 4.6 星后系统自动停权触发线' }
     ],
-    synthesisSentence:
-      'Rosenblat 与 Stark（2016）基于北美网约车研究指出，平台通过盲派调度与动态激励构建了去人际化控制，但在独立承包商之外的用工体制中存在适用边界 [1]。',
+    synthesisSentence: uberPassage.claim,
     initialStance: 'tension',
     initialNotes: ['制度边界存疑：北美去人际化模型无法解释中国专送站长的人格化规训。']
   },
@@ -532,10 +523,9 @@ export const LITERATURE_CARDS: LiteratureCard[] = [
     explanationPath: 'path-org',
     subQuestions: ['q1', 'q2'],
     graphNodeId: 'lit-chen',
-    oneLineAnswer:
-      '算法实时监控压缩了车间“赶工游戏”的同意空间，形成刚性“数字控制”，但算法落地仍高度依赖专送站长的人格化组织中介。',
+    oneLineAnswer: riderPassage.claim,
     basis: {
-      field: '2018-20 北京专送站点',
+      field: '中国外卖团队骑手',
       method: '参与式观察 / 骑手民族志',
       theory: '劳动过程理论',
       coreConcept: '数字控制',
@@ -560,26 +550,16 @@ export const LITERATURE_CARDS: LiteratureCard[] = [
       { text: '站长早会训话、排班裁量与线下罚扣仍是算法指令转化为出勤秩序的必要组织中介。' }
     ],
     sourceExcerpt: {
-      page: 'p. 118, p. 129',
-      precisePage: 'p. 118',
-      quote:
-        '“平台通过数字系统完成了派单权与定价权的绝对集中，但算法指令最终仍须经由专送站点的早会点名、站长扣罚与同辈竞争压力才能转化为稳定的出勤秩序。”',
-      highlightPhrases: [
-        '派单权与定价权的绝对集中',
-        '早会点名、站长扣罚',
-        '稳定的出勤秩序'
-      ],
-      quoteTranslation:
-        '核心要义：后端算法完成了派单与定价集中化，但指令落地中国专送场景仍须倚赖站长的人格化规训与站点组织中介。',
-      contextNote: '方法论局限：样本集中于北京全职专送站点，对纯众包松散骑手覆盖有限。'
+      page: riderPassage.locator, precisePage: riderPassage.locator,
+      quote: riderPassage.quote, highlightPhrases: [riderPassage.quote],
+      quoteTranslation: riderPassage.claim, contextNote: riderPassage.context
     },
     operationalization: [
       { indicator: '数字刚性控制强度', measurement: '超时扣款梯度、系统自动派单拒单惩罚次数' },
       { indicator: '线下组织中介权重', measurement: '站点早会点名频率、站长请假审批与排班裁量权' },
       { indicator: '受控自主性边界', measurement: '高峰跨区调配自由度与订单顺路组合微调空间' }
     ],
-    synthesisSentence:
-      '陈龙（2020）通过北京专送站点的参与式观察指出，实时位置追踪与超时扣罚压缩了同意制造弹性，使控制转向“数字控制”，且需依托站长人格化规训方能落地 [2]。',
+    synthesisSentence: riderPassage.claim,
     initialStance: 'adopted',
     initialNotes: ['打破“算法自动统治”迷思，证明中国专送体系中线下站长仍是核心组织中介。']
   },
@@ -776,7 +756,7 @@ export const INITIAL_LIT_GRAPH_NODES: LiteratureGraphNode[] = [
     titleShort: '数字刚性控制与站长中介',
     proposition: '实时监控压缩车间同意弹性，但仍需依靠专送站长人格化规训落地。',
     basis: {
-      field: '2018-20 北京专送站点',
+      field: '中国外卖团队骑手',
       method: '参与式观察',
       theory: '劳动过程理论',
       coreConcept: '数字控制',
@@ -901,16 +881,15 @@ export const INITIAL_HETERO_EDGES: HeteroGraphEdge[] = [
 export const TENSION_MATRIX: TensionRow[] = [
   {
     id: 't1',
-    dimension: 'Q1: 控制机制是否“去人际化”',
+    dimension: 'Q1: 平台怎样影响接单决策与日常管理？',
     relation: '条件性成立',
     leftSource: 'Rosenblat & Stark (2016)',
     leftTargetId: 'card-rosenblat-2016',
-    leftSummary: '软件界面与盲派算法完全取代人类工头，实现去人际化的纯粹技术控制。',
+    leftSummary: uberPassage.claim,
     rightSource: '陈龙 (2020)',
     rightTargetId: 'card-chen-2020',
-    rightSummary: '算法指令高度依赖专送站长的早会点名、排班裁量与人情调解方能落地。',
-    boundaryExplanation:
-      '北美网约车实行直连平台的独立承包商制度，无实体站点；中国外卖专送依托多层代理商转包，需要站长承担考勤维稳与风险兜底。两项结论在各自雇佣制度边界下均成立。',
+    rightSummary: riderPassage.claim,
+    boundaryExplanation: comparisonInterpretation,
     methodologyNote: '跨文化比较时需把“是否存在线下站点组织中介”作为前置控制变量。'
   },
   {

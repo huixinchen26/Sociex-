@@ -1,8 +1,12 @@
-import { Fragment, useMemo, useRef, useState } from 'react';
+import { EvidenceArea, PassageButton } from './PassageEvidence';
+import { EmbeddedDiff } from './LiteratureDiffBlock';
+import { compareCard, type LiteratureDiff } from '../data/literatureDiff';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
   ArrowUpRight,
+  ArrowLeft,
   BookOpen,
   Check,
   ChevronDown,
@@ -48,6 +52,8 @@ import {
   SynthesisParagraph,
   SynthesisSection,
   buildBibliographyList,
+  editableParagraphText,
+  inlineSourceIds,
   cleanBibliographyTitle
 } from '../data/synthesisPresets';
 import {
@@ -71,6 +77,9 @@ interface MultiGenreSynthesisTabProps {
   wikiEntries: WikiEntry[];
   graphEdges: HeteroGraphEdge[];
   typology: ReviewTypology;
+  linkedDiffId?: string;
+  onReturnToComparison: () => void;
+  onAdoptDiff: (diff: LiteratureDiff) => void;
   manuscriptsByTypology: Record<ReviewTypology, SynthesisManuscript>;
   onTypologyChange: (typology: ReviewTypology) => void;
   onUpdateManuscript: (
@@ -211,6 +220,9 @@ export function MultiGenreSynthesisTab({
   graphEdges,
   typology,
   manuscriptsByTypology,
+  onAdoptDiff,
+  linkedDiffId,
+  onReturnToComparison,
   onTypologyChange,
   onUpdateManuscript,
   onOpenTrace,
@@ -227,12 +239,13 @@ export function MultiGenreSynthesisTab({
   const [citationStyle, setCitationStyle] =
     useState<SynthesisCitationStyle>('apa');
 
+  const [adoptedInPlace, setAdoptedInPlace] = useState<string | null>(null);
   const [poolExpanded, setPoolExpanded] = useState<boolean>(false);
   const [activeTargetId, setActiveTargetId] = useState<string | null>(
-    cards[0]?.id ?? null
+    null
   );
   const [activeTraceClaim, setActiveTraceClaim] = useState<string | null>(null);
-  const [dockedTraceOpen, setDockedTraceOpen] = useState<boolean>(true);
+  const [dockedTraceOpen, setDockedTraceOpen] = useState<boolean>(false);
   const [activeOutlineId, setActiveOutlineId] = useState<string | null>(null);
   const [dockedNoteDraft, setDockedNoteDraft] = useState<string>('');
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
@@ -264,8 +277,8 @@ export function MultiGenreSynthesisTab({
   );
 
   const bibliographyList = useMemo(
-    () => buildBibliographyList(activeManuscript.sections, cards),
-    [activeManuscript.sections, cards]
+    () => buildBibliographyList(activeManuscript.sections, cards, extraRefs),
+    [activeManuscript.sections, cards, extraRefs]
   );
 
   const conceptAnchors = useMemo(
@@ -293,12 +306,12 @@ export function MultiGenreSynthesisTab({
       id: c.id,
       label: c.authorsYearShort
     }));
-    const extraItems = Object.values(EXTRA_TRACE_REFS).map((r) => ({
+    const extraItems = Object.values(extraRefs).map((r) => ({
       id: r.id,
       label: r.authorsYearShort
     }));
     return [...cardItems, ...extraItems];
-  }, [cards]);
+  }, [cards, extraRefs]);
 
   const buildApiContextPayload = () => {
     const lockedParagraphs = activeManuscript.sections.flatMap((sec) =>
@@ -336,7 +349,7 @@ export function MultiGenreSynthesisTab({
         stance: stances[c.id] || 'neutral',
         notes: notesByCard[c.id] || []
       })),
-      extraRefs: Object.values(EXTRA_TRACE_REFS).map((r) => ({
+      extraRefs: Object.values(extraRefs).map((r) => ({
         id: r.id,
         title: r.title,
         authors: r.authors,
@@ -577,21 +590,43 @@ export function MultiGenreSynthesisTab({
     });
   };
 
+  // Measure the writing area itself, including when the canvas is resized in place.
+  const studioRef = useRef<HTMLDivElement>(null);
+  const [studioWidth, setStudioWidth] = useState(0);
+  const canDock = isFullscreen && studioWidth >= 940;
+  useEffect(() => {
+    const studio = studioRef.current;
+    if (!studio) return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry.contentRect.width > 0) setStudioWidth(entry.contentRect.width);
+    });
+    observer.observe(studio);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    if (dockedTraceOpen && !canDock && activeTargetId) {
+      setDockedTraceOpen(false);
+      onOpenTrace(activeTargetId, activeTraceClaim ?? undefined);
+    }
+  }, [canDock, dockedTraceOpen, activeTargetId, activeTraceClaim, onOpenTrace]);
+
   const handleCitationClick = (
     traceTargetId: string,
     contextClaim?: string
   ) => {
     setActiveTargetId(traceTargetId);
     setActiveTraceClaim(contextClaim ?? null);
-    if (isFullscreen) {
+    if (activeTargetId !== traceTargetId) setDockedNoteDraft('');
+    if (canDock && citationQuickItems.some(item => item.id === traceTargetId)) {
       setDockedTraceOpen(true);
     } else {
+      setDockedTraceOpen(false);
       onOpenTrace(traceTargetId, contextClaim);
     }
   };
 
   const resolvedDockedCard = useMemo(
-    () => cards.find((c) => c.id === activeTargetId) ?? cards[0] ?? null,
+    () => cards.find((c) => c.id === activeTargetId) ?? null,
     [cards, activeTargetId]
   );
 
@@ -610,7 +645,8 @@ export function MultiGenreSynthesisTab({
       coreQuestion,
       cards,
       writingMode,
-      citationStyle
+      citationStyle,
+      extraRefs
     );
 
     try {
@@ -629,7 +665,8 @@ export function MultiGenreSynthesisTab({
         activeManuscript,
         activeMeta.label,
         coreQuestion,
-        cards
+        cards,
+        extraRefs
       );
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -644,7 +681,8 @@ export function MultiGenreSynthesisTab({
         coreQuestion,
         cards,
         'journal',
-        'apa'
+        'apa',
+        extraRefs
       );
       const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
       const url = URL.createObjectURL(blob);
@@ -684,7 +722,7 @@ export function MultiGenreSynthesisTab({
     paragraph: SynthesisParagraph
   ) => {
     setEditingParagraph({ sectionId, paragraphId: paragraph.id });
-    setDraftParagraphText(paragraph.content);
+    setDraftParagraphText(editableParagraphText(paragraph));
   };
 
   const handleInsertCitationMarker = (citeId: string) => {
@@ -708,21 +746,27 @@ export function MultiGenreSynthesisTab({
     }
   };
 
+  const cancelParagraphEdit = () => {
+    // A cancelled new paragraph should leave neither empty prose nor a citation.
+    if (editingParagraph?.paragraphId.startsWith('p-human-')) {
+      const id = editingParagraph.paragraphId;
+      onUpdateManuscript(typology, {
+        ...activeManuscript,
+        sections: activeManuscript.sections.map(section => section.id !== editingParagraph.sectionId
+          ? section
+          : {...section, paragraphs: section.paragraphs.filter(p => p.id !== id || !!p.content)})
+      });
+    }
+    setEditingParagraph(null);
+  };
+
   const handleSaveParagraph = () => {
     if (!editingParagraph) return;
     const trimmed = draftParagraphText.trim();
     if (!trimmed) {
-      setEditingParagraph(null);
+      cancelParagraphEdit();
       return;
     }
-
-    const extractedCiteIds = Array.from(
-      new Set(
-        Array.from(trimmed.matchAll(/\[\[cite:([a-zA-Z0-9_-]+)\]\]/g)).map(
-          (m) => m[1]
-        )
-      )
-    );
 
     const targetSec = activeManuscript.sections.find(
       (s) => s.id === editingParagraph.sectionId
@@ -741,8 +785,7 @@ export function MultiGenreSynthesisTab({
               previousContent: p.previousContent ?? p.content,
               previousCitationIds: p.previousCitationIds ?? p.citationIds,
               content: trimmed,
-              citationIds:
-                extractedCiteIds.length > 0 ? extractedCiteIds : p.citationIds,
+              citationIds: inlineSourceIds(trimmed, p.diff),
               humanEdited: true,
               lastActionLabel: '人工修订已锁定'
             };
@@ -804,9 +847,8 @@ export function MultiGenreSynthesisTab({
       id: newId,
       moveType: 'dialogue',
       moveTitle: '研究者自写评述',
-      content:
-        '此处可结合研究田野经验补充您的独立判断，并点击上方按钮插入 [[cite:card-chen-2020]] 引文标记。',
-      citationIds: ['card-chen-2020'],
+      content: '',
+      citationIds: [],
       humanEdited: true,
       lastActionLabel: '研究者自写已锁定'
     };
@@ -825,7 +867,7 @@ export function MultiGenreSynthesisTab({
   };
 
   const renderParagraphTokens = (paragraph: SynthesisParagraph) => {
-    const tokens = tokenizeParagraphForUI(paragraph, citationStyle, cards);
+    const tokens = tokenizeParagraphForUI(paragraph, citationStyle, cards, extraRefs);
 
     return tokens.map((tk, idx) => {
       if (tk.type === 'text') {
@@ -839,6 +881,7 @@ export function MultiGenreSynthesisTab({
         return (
           <Fragment key={idx}>
             {items.map((item, i) => {
+              if (item.evidence) return <PassageButton key={item.evidence.id + i} passage={item.evidence}>[{item.label}]</PassageButton>;
               const isActive = activeTargetId === item.traceTargetId;
               return (
                 <button
@@ -877,6 +920,7 @@ export function MultiGenreSynthesisTab({
         >
           (
           {items.map((item, i) => {
+            if (item.evidence) return <Fragment key={item.evidence.id + i}>{i > 0 && '；'}<PassageButton passage={item.evidence}>{item.label}</PassageButton></Fragment>;
             const isActive = activeTargetId === item.traceTargetId;
             return (
               <Fragment key={`${item.traceTargetId}-${i}`}>
@@ -911,8 +955,14 @@ export function MultiGenreSynthesisTab({
     });
   };
 
+  const firstCard = cards.find(c => c.id === 'card-rosenblat-2016') ?? cards[0];
+  const exampleDiff = firstCard && compareCard(firstCard, cards, tensionRows);
+  const hasDiff = activeManuscript.sections.some(section => section.paragraphs.some(p => p.diff));
+
   return (
-    <div className="flex h-full flex-col gap-4 pb-8">
+    <div ref={studioRef} className={'rc-manuscript' + (isFullscreen ? ' rc-wide' : '')}>
+      <div className="rc-intro"><div><h2>综述草稿</h2><p>{activeMeta.label} · {totalCharCount.toLocaleString()} 字</p></div></div>
+      <details className="rc-writing-settings"><summary>写作设置与导出</summary>
       {/* 1. Review Typology Selector */}
       <div className="rounded-xl border border-[#E7E3DA] bg-white p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1062,7 +1112,7 @@ export function MultiGenreSynthesisTab({
             </span>
             <span aria-hidden="true">·</span>
             <span className="tabular-nums">
-              {bibliographyList.length} 篇已核验文献
+              {bibliographyList.length} 篇引用文献
             </span>
           </div>
         </div>
@@ -1104,6 +1154,12 @@ export function MultiGenreSynthesisTab({
         )}
       </div>
 
+      <div className="rc-export-actions">
+        <button onClick={handleCopyFullReview}>{copied ? '已复制' : '复制正文'}</button>
+        <button onClick={() => handleDownloadFile('docx')}>导出 Word</button>
+        <button onClick={() => handleDownloadFile('md')}>导出 Markdown</button>
+      </div>
+      </details>
       {/* 3. Manuscript Preview Area (3-column Editorial Studio in Fullscreen) */}
       <div
         className={
@@ -1113,8 +1169,8 @@ export function MultiGenreSynthesisTab({
         }
       >
         {/* Left Sticky Section Outline TOC (Fullscreen Only) */}
-        {isFullscreen && (
-          <aside className="sticky top-4 hidden w-60 shrink-0 rounded-xl border border-[#E7E3DA] bg-[#FAF9F6] p-4 lg:block">
+        {isFullscreen && studioWidth >= (dockedTraceOpen ? 1190 : 820) && (
+          <aside className="sticky top-4 w-52 shrink-0 rounded-xl border border-[#E7E3DA] bg-[#FAF9F6] p-4">
             <div className="flex items-center justify-between border-b border-[#E7E3DA] pb-2.5">
               <span className="font-display text-xs font-semibold text-[#18181B]">
                 章节大纲目录
@@ -1199,30 +1255,16 @@ export function MultiGenreSynthesisTab({
         {/* Center Editorial Prose Column */}
         <div className="min-w-0 flex-1 space-y-4">
           <section
-            className={`rounded-xl border border-[#E7E3DA] bg-white ${
-              isFullscreen ? 'mx-auto max-w-[780px] shadow-xs' : ''
-            }`}
+            className="rc-document"
           >
-            {/* Preview Top Control Bar */}
-            <div className="flex flex-col gap-3 border-b border-gray-100 px-6 py-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h3 className="font-serif-academic text-[15px] font-semibold text-[#18181B]">
-                    {activeMeta.label}
-                  </h3>
-                  <p className="mt-0.5 text-[11px] text-[#6B7280]">
-                    {writingMode === 'journal'
-                      ? '期刊成文排版（已隐去结构脚手架标签，适合直接定稿投稿）'
-                      : '结构拆解核验（保留四步论证标签，支持逐段协同扩写与溯源核对）'}
-                  </p>
-                </div>
-
+            <details className="rc-display-settings">
+              <summary>排版与引文</summary><div>
                 {/* Dual Mode Switchers + Fullscreen Docked Trace Toggle */}
                 <div className="flex flex-wrap items-center gap-2">
-                  {isFullscreen && !dockedTraceOpen && (
+                  {canDock && !dockedTraceOpen && citationQuickItems.length > 0 && (
                     <button
                       type="button"
-                      onClick={() => setDockedTraceOpen(true)}
+                      onClick={() => handleCitationClick(citationQuickItems.find(item => item.id === activeTargetId)?.id ?? citationQuickItems[0].id)}
                       className="inline-flex items-center gap-1 rounded-lg border border-[#E7E3DA] bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-medium text-[#18181B] hover:bg-[#FEF3C7]/40 whitespace-nowrap"
                     >
                       <PanelRightOpen className="h-3.5 w-3.5 text-[#4F46E5]" />
@@ -1291,53 +1333,7 @@ export function MultiGenreSynthesisTab({
             </div>
           </div>
 
-          {/* Quick Manuscript Export Strip */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-2.5">
-            <span className="text-[11px] text-[#9CA3AF]">
-              {activeManuscript.generatedAt} · 点击任意标题或正文即可原位精修（已修订段落将在重生成时锁定保留）
-            </span>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={handleCopyFullReview}
-                className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-medium text-[#374151] hover:bg-[#F9FAFB] whitespace-nowrap"
-              >
-                {copied ? (
-                  <>
-                    <Check className="h-3 w-3 text-emerald-600" />
-                    <span className="text-emerald-700">已复制</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3 w-3" />
-                    <span>复制当前视图</span>
-                  </>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleDownloadFile('docx')}
-                title="以期刊成文模式 + 标准期刊引文导出 Word 文档"
-                className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-medium text-[#4F46E5] hover:bg-[#EEF2FF]/60 whitespace-nowrap"
-              >
-                <Download className="h-3 w-3" />
-                <span>导出 .docx</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleDownloadFile('md')}
-                title="以期刊成文模式 + 标准期刊引文导出 Markdown 文档"
-                className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-medium text-[#374151] hover:bg-[#F9FAFB] whitespace-nowrap"
-              >
-                <Download className="h-3 w-3" />
-                <span>导出 .md</span>
-              </button>
-            </div>
-          </div>
-        </div>
+            </details>
 
         {/* Loading Skeleton */}
         {isGenerating ? (
@@ -1443,7 +1439,12 @@ export function MultiGenreSynthesisTab({
                         : 'divide-y divide-gray-100'
                     }
                   >
-                    {sec.paragraphs.map((p) => {
+                    {sec.paragraphs.length === 0 && (
+                      <p className="text-sm leading-7 text-stone-500">
+                        还没有正文。可以在下方写一段评述，或从全景采纳文献对比。
+                      </p>
+                    )}
+                    {sec.paragraphs.map((p, paragraphIndex) => {
                       const moveMeta =
                         ACADEMIC_MOVE_META[p.moveType] ||
                         ACADEMIC_MOVE_META.stance;
@@ -1453,14 +1454,22 @@ export function MultiGenreSynthesisTab({
                         expandingKey === `${p.id}:dialogue`;
                       const isBusy = isExpandingEvidence || isExpandingDialogue;
                       const primaryTraceId =
-                        p.citationIds?.[0] || cards[0]?.id || 'card-chen-2020';
+                        p.citationIds?.[0];
                       const isEditingThisPara =
                         editingParagraph?.sectionId === sec.id &&
                         editingParagraph?.paragraphId === p.id;
 
                       return (
+                        <Fragment key={p.id}>
+                        {p.diff && (
+                          <div id={'draft-diff-' + p.diff.id} tabIndex={-1} className="rc-draft-anchor" aria-label={'综述中的对比段落 · ' + p.diff.question}>
+                            {linkedDiffId === p.diff.id && (
+                              <button type="button" className="rc-return" onClick={onReturnToComparison}><ArrowLeft size={13}/> 返回文献对比</button>
+                            )}
+                            <EmbeddedDiff diff={p.diff} adopted resumeOpen={adoptedInPlace === p.diff.id} />
+                          </div>
+                        )}
                         <div
-                          key={p.id}
                           className={`group relative transition-colors ${
                             writingMode === 'structured'
                               ? 'py-4 first:pt-1 last:pb-1'
@@ -1543,7 +1552,7 @@ export function MultiGenreSynthesisTab({
                                   )}
                                   <span>深化交锋</span>
                                 </button>
-                                <button
+                                {primaryTraceId && <button
                                   type="button"
                                   onClick={() =>
                                     handleCitationClick(primaryTraceId)
@@ -1552,7 +1561,7 @@ export function MultiGenreSynthesisTab({
                                 >
                                   <Search className="h-3 w-3 text-[#6B7280]" />
                                   <span>核验溯源</span>
-                                </button>
+                                </button>}
                                 <button
                                   type="button"
                                   onClick={() => startEditParagraph(sec.id, p)}
@@ -1610,6 +1619,8 @@ export function MultiGenreSynthesisTab({
                               </div>
                               <textarea
                                 ref={paragraphTextareaRef}
+                                placeholder="写下你的评述，可按需插入引文。"
+                                aria-label="编辑综述段落"
                                 value={draftParagraphText}
                                 onChange={(e) =>
                                   setDraftParagraphText(e.target.value)
@@ -1639,7 +1650,7 @@ export function MultiGenreSynthesisTab({
                                 <div className="flex items-center gap-1.5">
                                   <button
                                     type="button"
-                                    onClick={() => setEditingParagraph(null)}
+                                    onClick={cancelParagraphEdit}
                                     className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] text-[#6B7280] hover:bg-[#F9FAFB] whitespace-nowrap"
                                   >
                                     <X className="h-3 w-3" />
@@ -1657,6 +1668,7 @@ export function MultiGenreSynthesisTab({
                               </div>
                             </div>
                           ) : (
+                            <EvidenceArea>
                             <p
                               onClick={() => startEditParagraph(sec.id, p)}
                               title="点击正文即可直接修改（点击蓝色引文标签可核验原文）"
@@ -1666,6 +1678,9 @@ export function MultiGenreSynthesisTab({
                             >
                               {renderParagraphTokens(p)}
                             </p>
+                            {p.evidenceBaseline && (p.evidenceBaseline !== p.content || p.diff?.left.needsReview || p.diff?.right.needsReview) &&
+                              <p className="rc-review-flag" role="status">论断已改 · 需重新核对原文</p>}
+                            </EvidenceArea>
                           )}
 
                           {/* Subtle Hover Actions in Journal Mode */}
@@ -1750,6 +1765,13 @@ export function MultiGenreSynthesisTab({
                             </div>
                           )}
                         </div>
+                        {!hasDiff && exampleDiff && sec.id === activeManuscript.sections[0]?.id && paragraphIndex === 0 && (
+                          <EmbeddedDiff diff={exampleDiff} adopted={false} onAdopt={() => {
+                            setAdoptedInPlace(exampleDiff.id);
+                            onAdoptDiff(exampleDiff);
+                          }}/>
+                        )}
+                        </Fragment>
                       );
                     })}
                   </div>
@@ -1780,7 +1802,7 @@ export function MultiGenreSynthesisTab({
                     参考文献
                   </h4>
                   <span className="font-mono text-[11px] tabular-nums text-[#6B7280]">
-                    已核验 {bibliographyList.length} 条真实文献
+                    共 {bibliographyList.length} 条引用
                   </span>
                 </div>
 
@@ -1838,7 +1860,7 @@ export function MultiGenreSynthesisTab({
 
       {/* 4. Collapsible Linked Material Pool */}
       <aside
-        className={`rounded-xl border border-[#E7E3DA] bg-white ${
+        className={`border-t border-gray-100 bg-white ${
           isFullscreen ? 'mx-auto max-w-[780px]' : ''
         }`}
       >
@@ -1996,8 +2018,8 @@ export function MultiGenreSynthesisTab({
         </div>
 
         {/* Right Docked Source Verification Panel (Fullscreen Only) */}
-        {isFullscreen && dockedTraceOpen && (resolvedDockedCard || resolvedDockedExtra) && (
-          <aside className="sticky top-4 hidden max-h-[calc(100vh-11rem)] w-[360px] shrink-0 flex-col overflow-hidden rounded-xl border border-[#E7E3DA] bg-[#FAF9F6] text-[#18181B] shadow-xs xl:flex 2xl:w-[400px]">
+        {canDock && dockedTraceOpen && (resolvedDockedCard || resolvedDockedExtra) && (
+          <aside className="sticky top-4 flex max-h-[calc(100vh-11rem)] w-[360px] shrink-0 flex-col overflow-hidden rounded-xl border border-[#E7E3DA] bg-[#FAF9F6] text-[#18181B] shadow-xs">
             {(() => {
               const target = resolvedDockedCard || resolvedDockedExtra!;
               const cleanTitle = cleanBibliographyTitle(target.title);
@@ -2067,6 +2089,7 @@ export function MultiGenreSynthesisTab({
                         value={target.id}
                         onChange={(e) => {
                           setActiveTargetId(e.target.value);
+                          setDockedNoteDraft('');
                           setActiveTraceClaim(null);
                         }}
                         aria-label="切换核验文献"
@@ -2083,7 +2106,7 @@ export function MultiGenreSynthesisTab({
                         {cleanTitle}
                       </h4>
                       <div className="text-[11px] text-[#71717A]">
-                        {target.authors} · {target.year} · 精确引证{' '}
+                        {target.authors} · {target.year} · {resolvedDockedCard?.summaryOnly ? '示例摘要' : '文献定位'}{' '}
                         <span className="font-mono font-medium text-[#18181B]">
                           {pageStr}
                         </span>

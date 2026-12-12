@@ -1,3 +1,5 @@
+import { citedPassage } from '../data/literatureDiff';
+import { primaryPassage, type PassageEvidence } from '../data/passageEvidence';
 import {
   EXTRA_TRACE_REFS,
   LITERATURE_CARDS,
@@ -21,6 +23,7 @@ export interface ProseToken {
     traceTargetId: string;
     label: string;
     pages?: string;
+    evidence?: PassageEvidence;
   }>;
 }
 
@@ -56,13 +59,14 @@ function normalizePageString(rawPage: string): string {
 
 function getShortCitationAuthorYear(
   targetId: string,
-  cards: LiteratureCard[]
+  cards: LiteratureCard[],
+  extraRefs: typeof EXTRA_TRACE_REFS
 ): string | null {
   const card = cards.find((c) => c.id === targetId);
   if (card) {
-    return card.authorsYearShort;
+    return card.authorsYearShort + (card.summaryOnly ? ' · 示例摘要待核' : '');
   }
-  const extra = EXTRA_TRACE_REFS[targetId];
+  const extra = extraRefs[targetId];
   if (extra) {
     return extra.authorsYearShort;
   }
@@ -71,13 +75,16 @@ function getShortCitationAuthorYear(
 
 function getDefaultPagesForRef(
   targetId: string,
-  cards: LiteratureCard[]
+  cards: LiteratureCard[],
+  extraRefs: typeof EXTRA_TRACE_REFS
 ): string | undefined {
+  if (primaryPassage(targetId)) return undefined;
   const card = cards.find((c) => c.id === targetId);
+  if (card?.summaryOnly) return undefined;
   if (card?.sourceExcerpt?.page) {
     return normalizePageString(card.sourceExcerpt.page);
   }
-  const extra = EXTRA_TRACE_REFS[targetId];
+  const extra = extraRefs[targetId];
   if (extra?.pages) {
     return normalizePageString(extra.pages);
   }
@@ -272,7 +279,8 @@ function normalizeApaTokens(rawTokens: ProseToken[]): ProseToken[] {
 export function tokenizeParagraphForUI(
   paragraph: SynthesisParagraph,
   citationStyle: SynthesisCitationStyle,
-  cards: LiteratureCard[] = LITERATURE_CARDS
+  cards: LiteratureCard[] = LITERATURE_CARDS,
+  extraRefs = EXTRA_TRACE_REFS
 ): ProseToken[] {
   const cleaned = cleanAcademicProse(paragraph.content);
 
@@ -315,24 +323,34 @@ export function tokenizeParagraphForUI(
       citeBlock.matchAll(/\[\[cite:([a-zA-Z0-9_-]+)\]\]/g)
     ).map((m) => m[1]);
 
-    const items: Array<{ traceTargetId: string; label: string; pages?: string }> =
-      [];
+    const items: NonNullable<ProseToken['items']> = [];
 
-    idMatches.forEach((id, idx) => {
+    idMatches.forEach((anchor, idx) => {
+      const evidence = citedPassage(paragraph.diff, anchor);
+      const id = evidence?.paperId ?? anchor;
       usedIds.add(id);
+      if (evidence) {
+        items.push({traceTargetId: id, evidence, pages: evidence.locator,
+          label: citationStyle === 'trace' ? evidence.author + ' · ' + evidence.locator
+            : (getShortCitationAuthorYear(id, cards, extraRefs) ?? evidence.author) + ' · ' + evidence.locator});
+        return;
+      }
       if (citationStyle === 'trace') {
-        const badge = resolveCitationBadge(id, cards);
+        const badge = resolveCitationBadge(id, cards, extraRefs);
         items.push({
           traceTargetId: id,
           label: badge.label
         });
       } else {
-        const authorYear = getShortCitationAuthorYear(id, cards);
-        if (!authorYear) return;
+        const authorYear = getShortCitationAuthorYear(id, cards, extraRefs);
+        if (!authorYear) {
+          items.push({traceTargetId: id, label: '来源未关联'});
+          return;
+        }
         const pageStr =
           idx === 0 && absorbedPage
             ? absorbedPage
-            : getDefaultPagesForRef(id, cards);
+            : getDefaultPagesForRef(id, cards, extraRefs);
         const label = pageStr ? `${authorYear}: ${pageStr}` : authorYear;
         // Deduplicate within the same parenthetical cluster
         if (!items.some((x) => x.traceTargetId === id)) {
@@ -384,12 +402,15 @@ export function tokenizeParagraphForUI(
       if (citationStyle === 'trace') {
         trailingItems.push({
           traceTargetId: id,
-          label: resolveCitationBadge(id, cards).label
+          label: resolveCitationBadge(id, cards, extraRefs).label
         });
       } else {
-        const ay = getShortCitationAuthorYear(id, cards);
-        if (!ay) return;
-        const pStr = getDefaultPagesForRef(id, cards);
+        const ay = getShortCitationAuthorYear(id, cards, extraRefs);
+        if (!ay) {
+          trailingItems.push({traceTargetId: id, label: '来源未关联'});
+          return;
+        }
+        const pStr = getDefaultPagesForRef(id, cards, extraRefs);
         trailingItems.push({
           traceTargetId: id,
           label: pStr ? `${ay}: ${pStr}` : ay,
@@ -437,9 +458,10 @@ export function renderParagraphAsPlainText(
   paragraph: SynthesisParagraph,
   writingMode: SynthesisWritingMode,
   citationStyle: SynthesisCitationStyle,
-  cards: LiteratureCard[] = LITERATURE_CARDS
+  cards: LiteratureCard[] = LITERATURE_CARDS,
+  extraRefs = EXTRA_TRACE_REFS
 ): string {
-  const tokens = tokenizeParagraphForUI(paragraph, citationStyle, cards);
+  const tokens = tokenizeParagraphForUI(paragraph, citationStyle, cards, extraRefs);
   let body = tokens
     .map((tk) => {
       if (tk.type === 'text') return tk.text || '';
@@ -464,19 +486,33 @@ export function renderParagraphAsPlainText(
   return body;
 }
 
+function manuscriptSources(manuscript: SynthesisManuscript) {
+  const sources = new Map<string, PassageEvidence>();
+  for (const section of manuscript.sections) {
+    for (const paragraph of section.paragraphs) {
+      for (const match of paragraph.content.matchAll(/\[\[cite:([a-zA-Z0-9_-]+)\]\]/g)) {
+        const passage = citedPassage(paragraph.diff, match[1]);
+        if (passage) sources.set(passage.id, passage);
+      }
+    }
+  }
+  return [...sources.values()];
+}
+
 export function buildPublicationMarkdown(
   manuscript: SynthesisManuscript,
   title: string,
   coreQuestion: string,
   cards: LiteratureCard[] = LITERATURE_CARDS,
   writingMode: SynthesisWritingMode = 'journal',
-  citationStyle: SynthesisCitationStyle = 'apa'
+  citationStyle: SynthesisCitationStyle = 'apa',
+  extraRefs = EXTRA_TRACE_REFS
 ): string {
   const sectionsText = manuscript.sections
     .map((sec) => {
       const paras = sec.paragraphs
         .map((p) =>
-          renderParagraphAsPlainText(p, writingMode, citationStyle, cards)
+          renderParagraphAsPlainText(p, writingMode, citationStyle, cards, extraRefs)
         )
         .join('\n\n');
       return `## ${sec.heading}\n\n${paras}`;
@@ -485,7 +521,8 @@ export function buildPublicationMarkdown(
 
   const bibList: BibliographyEntry[] = buildBibliographyList(
     manuscript.sections,
-    cards
+    cards,
+    extraRefs
   );
 
   const bibSection =
@@ -500,7 +537,10 @@ export function buildPublicationMarkdown(
           .join('\n\n')
       : '';
 
-  return `# ${title}\n\n> 核心研究问题：${coreQuestion}\n\n${sectionsText}${bibSection}\n`;
+  const sources = manuscriptSources(manuscript);
+  const evidenceList = sources.length ? '\n\n## 对比段落原文依据\n\n' +
+    sources.map(p => '- [' + p.author + ' · ' + p.locator + '](' + p.url + ') · ' + p.version + ' · ' + p.section).join('\n') : '';
+  return `# ${title}\n\n> 核心研究问题：${coreQuestion}\n\n${sectionsText}${bibSection}${evidenceList}\n`;
 }
 
 // ============================================================================
@@ -643,7 +683,8 @@ export function buildPublicationDocxBlob(
   manuscript: SynthesisManuscript,
   title: string,
   coreQuestion: string,
-  cards: LiteratureCard[] = LITERATURE_CARDS
+  cards: LiteratureCard[] = LITERATURE_CARDS,
+  extraRefs = EXTRA_TRACE_REFS
 ): Blob {
   const bodyParagraphs: string[] = [];
 
@@ -673,7 +714,8 @@ export function buildPublicationDocxBlob(
         p,
         'journal',
         'apa',
-        cards
+        cards,
+        extraRefs
       );
       bodyParagraphs.push(
         makeDocxParagraphXml(cleanProse, {
@@ -686,7 +728,7 @@ export function buildPublicationDocxBlob(
   });
 
   // Verified Bibliography
-  const bibList = buildBibliographyList(manuscript.sections, cards);
+  const bibList = buildBibliographyList(manuscript.sections, cards, extraRefs);
   if (bibList.length > 0) {
     bodyParagraphs.push(
       makeDocxParagraphXml('参考文献', {
@@ -705,6 +747,19 @@ export function buildPublicationDocxBlob(
     });
   }
 
+  const evidence = manuscriptSources(manuscript);
+  const relType = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  if (evidence.length) {
+    bodyParagraphs.push(makeDocxParagraphXml('对比段落原文依据', {bold: true}));
+    evidence.forEach((p, i) => {
+      const label = xmlEscape(p.author + ' · ' + p.locator + ' · ' + p.version + ' · ' + p.section);
+      bodyParagraphs.push(`<w:p><w:hyperlink r:id="evidence${i}"><w:r><w:rPr><w:u w:val="single"/></w:rPr><w:t>${label}</w:t></w:r></w:hyperlink></w:p>`);
+    });
+  }
+  const evidenceRels = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    evidence.map((p, i) => `<Relationship Id="evidence${i}" Type="${relType}/hyperlink" Target="${xmlEscape(p.url)}" TargetMode="External"/>`).join('') +
+    '</Relationships>';
+
   const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
@@ -718,7 +773,7 @@ export function buildPublicationDocxBlob(
 </Relationships>`;
 
   const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:document xmlns:r="${relType}" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:body>
     ${bodyParagraphs.join('\n    ')}
     <w:sectPr>
@@ -732,6 +787,7 @@ export function buildPublicationDocxBlob(
   const zipBytes = createUncompressedZip([
     { name: '[Content_Types].xml', data: encoder.encode(contentTypesXml) },
     { name: '_rels/.rels', data: encoder.encode(relsXml) },
+    ...(evidence.length ? [{name: 'word/_rels/document.xml.rels', data: encoder.encode(evidenceRels)}] : []),
     { name: 'word/document.xml', data: encoder.encode(documentXml) }
   ]);
 

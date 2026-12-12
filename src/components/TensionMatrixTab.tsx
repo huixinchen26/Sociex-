@@ -1,17 +1,27 @@
-import { useState } from 'react';
+import { EvidenceArea, PassageButton } from './PassageEvidence';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { DiffPanel } from './LiteratureDiffBlock';
+import { compareMatrixRow, type LiteratureDiff } from '../data/literatureDiff';
 import {
   ArrowUpRight,
+  ArrowLeft,
+  Columns2,
   Check,
   Pencil,
   Plus,
   Trash2,
   X
 } from 'lucide-react';
-import { TensionRelation, TensionRow } from '../data/scholarData';
+import type { LiteratureCard, ReferenceTraceItem, TensionRelation, TensionRow } from '../data/scholarData';
 
 interface TensionMatrixTabProps {
   isFullscreen?: boolean;
   rows: TensionRow[];
+  cards: LiteratureCard[];
+  extraRefs: Record<string, ReferenceTraceItem>;
+  adoptedIds: string[];
+  onAdopt: (diff: LiteratureDiff) => void;
+  onViewDraft: (diffId: string, origin: HTMLButtonElement) => void;
   onUpdateRow: (
     rowId: string,
     updater: (prev: TensionRow) => TensionRow,
@@ -49,12 +59,36 @@ type EditingCell =
 
 export function TensionMatrixTab({
   isFullscreen = false,
-  rows,
+  rows, cards, extraRefs, adoptedIds, onAdopt, onViewDraft,
   onUpdateRow,
   onCreateRow,
   onDeleteRow,
   onOpenTrace
 }: TensionMatrixTabProps) {
+  const sources = useMemo(() => new Map(
+    [...Object.values(extraRefs), ...cards].map(source => [source.id, source] as const)
+  ), [cards, extraRefs]);
+  const labels = useMemo(() => new Map(Array.from(sources.values(), source => [
+    source.authorsYearShort.replace(/,\s*(\d{4})$/, ' ($1)'), source.id
+  ])), [sources]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selectedRow = rows.find(row => row.id === selectedId);
+  const comparison = selectedRow && compareMatrixRow(selectedRow, sources);
+  const detail = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const moveFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (!moveFocus.current) return;
+    const target = comparison ? detail.current : opener.current;
+    target?.focus({preventScroll: true});
+    target?.scrollIntoView({block: comparison ? 'start' : 'nearest'});
+    moveFocus.current = false;
+  }, [comparison?.id]);
+
+  const closeComparison = () => {
+    moveFocus.current = true;
+    setSelectedId(null);
+  };
   const [editingCell, setEditingCell] = useState<EditingCell>(null);
   const [draftPrimary, setDraftPrimary] = useState('');
   const [draftSecondary, setDraftSecondary] = useState('');
@@ -120,6 +154,7 @@ export function TensionMatrixTab({
           (prev) => ({
             ...prev,
             leftSource: nextSrc,
+            leftTargetId: nextSrc === row.leftSource ? row.leftTargetId : labels.get(nextSrc) || '',
             leftSummary: nextSum,
             humanEdited: true
           }),
@@ -135,6 +170,7 @@ export function TensionMatrixTab({
           (prev) => ({
             ...prev,
             rightSource: nextSrc,
+            rightTargetId: nextSrc === row.rightSource ? row.rightTargetId : labels.get(nextSrc) || '',
             rightSummary: nextSum,
             humanEdited: true
           }),
@@ -175,10 +211,10 @@ export function TensionMatrixTab({
       dimension: newDimension.trim(),
       relation: newRelation,
       leftSource: newLeftSource.trim() || '学派视角 A',
-      leftTargetId: 'card-chen-2020',
+      leftTargetId: labels.get(newLeftSource.trim()) || '',
       leftSummary: newLeftSummary.trim(),
       rightSource: newRightSource.trim() || '学派视角 B',
-      rightTargetId: 'card-rosenblat-2016',
+      rightTargetId: labels.get(newRightSource.trim()) || '',
       rightSummary: newRightSummary.trim(),
       boundaryExplanation:
         newBoundary.trim() || '待进一步结合经验场域与制度中介变量厘清边界。',
@@ -196,13 +232,23 @@ export function TensionMatrixTab({
 
   return (
     <div className="space-y-4 pb-6">
+      <datalist id="matrix-sources">{Array.from(labels.keys(), label => <option key={label} value={label} />)}</datalist>
+      {comparison && (
+        <div ref={detail} tabIndex={-1} className="rc-matrix-detail" aria-label={'矩阵对比 · ' + comparison.question}>
+          <button className="rc-return" type="button" onClick={closeComparison}><ArrowLeft size={13}/> 返回矩阵</button>
+          <DiffPanel diff={comparison} adopted={adoptedIds.includes(comparison.id)}
+            onAdopt={() => onAdopt(comparison)} onViewDraft={origin => onViewDraft(comparison.id, origin)}
+            onClose={closeComparison}/>
+        </div>
+      )}
+      <div hidden={!!comparison} className="rc-matrix-table space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E5E7EB] bg-white px-4 py-3">
         <div>
           <h3 className="font-display text-sm font-semibold text-[#111827]">
             跨文献观点张力与条件性边界矩阵
           </h3>
           <p className="mt-0.5 text-[11.5px] text-[#6B7280]">
-            点击任意单元格即可直接精修论断、修正对话关系或补充制度边界解释；修订内容将自动锁定并同步给综述引擎。
+            选择一个问题并排阅读两篇文献。点击表格中的论断可直接修订。
           </p>
         </div>
         <span className="font-mono text-[11px] tabular-nums text-[#6B7280]">
@@ -241,9 +287,10 @@ export function TensionMatrixTab({
                 editingCell?.rowId === row.id &&
                 editingCell.field === 'boundaryExplanation';
 
+              const rowDiff = compareMatrixRow(row, sources);
               return (
+                <EvidenceArea key={row.id} renderPanel={panel => <tr><td colSpan={6}><div className="rc-matrix-passage">{panel}</div></td></tr>}>
                 <tr
-                  key={row.id}
                   className="group align-top transition-colors hover:bg-[#F9FAFB]/60"
                 >
                   {/* 1. Dimension */}
@@ -291,6 +338,15 @@ export function TensionMatrixTab({
                           </span>
                         )}
                       </div>
+                    )}
+                    {!isEditingDim && sources.has(row.leftTargetId) && sources.has(row.rightTargetId) && (
+                      row.leftTargetId === row.rightTargetId
+                        ? <button type="button" className="rc-row-compare" onClick={() => onOpenTrace(row.leftTargetId)}>查看文献依据 <ArrowUpRight size={12}/></button>
+                        : <button type="button" className="rc-row-compare" onClick={event => {
+                            opener.current = event.currentTarget;
+                            moveFocus.current = true;
+                            setSelectedId(row.id);
+                          }}><Columns2 size={12}/> 并排阅读</button>
                     )}
                   </td>
 
@@ -363,14 +419,15 @@ export function TensionMatrixTab({
                     ) : (
                       <div className="space-y-1">
                         <div className="flex items-center justify-between gap-2">
-                          <button
+                          {rowDiff?.left.evidence ? <PassageButton passage={rowDiff.left.evidence}>{row.leftSource} · 查看原文</PassageButton> : (<button
                             type="button"
+                            disabled={!sources.has(row.leftTargetId)}
                             onClick={() => onOpenTrace(row.leftTargetId)}
                             className="inline-flex items-center gap-0.5 font-mono text-[11px] font-semibold text-[#4F46E5] hover:underline"
                           >
                             <span>{row.leftSource}</span>
                             <ArrowUpRight className="h-3 w-3" />
-                          </button>
+                          </button>)}
                           <button
                             type="button"
                             onClick={() => startEdit(row, 'leftSide')}
@@ -430,14 +487,15 @@ export function TensionMatrixTab({
                     ) : (
                       <div className="space-y-1">
                         <div className="flex items-center justify-between gap-2">
-                          <button
+                          {rowDiff?.right.evidence ? <PassageButton passage={rowDiff.right.evidence}>{row.rightSource} · 查看原文</PassageButton> : (<button
                             type="button"
+                            disabled={!sources.has(row.rightTargetId)}
                             onClick={() => onOpenTrace(row.rightTargetId)}
                             className="inline-flex items-center gap-0.5 font-mono text-[11px] font-semibold text-[#4F46E5] hover:underline"
                           >
                             <span>{row.rightSource}</span>
                             <ArrowUpRight className="h-3 w-3" />
-                          </button>
+                          </button>)}
                           <button
                             type="button"
                             onClick={() => startEdit(row, 'rightSide')}
@@ -524,6 +582,7 @@ export function TensionMatrixTab({
                     </button>
                   </td>
                 </tr>
+                </EvidenceArea>
               );
             })}
           </tbody>
@@ -591,6 +650,7 @@ export function TensionMatrixTab({
               </label>
               <input
                 type="text"
+                list="matrix-sources"
                 value={newLeftSource}
                 onChange={(e) => setNewLeftSource(e.target.value)}
                 placeholder="如：陈龙 (2020)"
@@ -610,6 +670,7 @@ export function TensionMatrixTab({
               </label>
               <input
                 type="text"
+                list="matrix-sources"
                 value={newRightSource}
                 onChange={(e) => setNewRightSource(e.target.value)}
                 placeholder="如：孙萍等 (2021)"
@@ -659,6 +720,7 @@ export function TensionMatrixTab({
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

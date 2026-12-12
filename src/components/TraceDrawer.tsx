@@ -1,3 +1,4 @@
+import { primaryPassage } from '../data/passageEvidence';
 import { Fragment, useEffect, useState } from 'react';
 import {
   AlertTriangle,
@@ -161,6 +162,7 @@ export function TraceDrawer({
   if (!isOpen || !target) return null;
 
   const targetId = target.id;
+  const primary = primaryPassage(targetId);
   const cleanTitle = cleanBibliographyTitle(target.title);
   const pageText = card ? card.sourceExcerpt.page : extraRef!.pages;
   const precisePage =
@@ -229,7 +231,9 @@ export function TraceDrawer({
             </div>
 
             <div className="flex items-center gap-2">
-              {onOpenInReadingSpace && (
+              {primary ? (
+                <a href={primary.url} target="_blank" rel="noreferrer" className="rc-passage-link">打开来源文献 <ArrowUpRight size={13}/></a>
+              ) : onOpenInReadingSpace && (
                 <button
                   type="button"
                   onClick={() => {
@@ -242,7 +246,7 @@ export function TraceDrawer({
                   className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] font-medium text-[#9A3412] transition-colors hover:bg-[#FEF3C7]/60 whitespace-nowrap"
                 >
                   <ArrowUpRight className="h-3.5 w-3.5" />
-                  <span>在阅读空间打开原文</span>
+                  <span>{card?.summaryOnly ? '查看示例摘要' : '在阅读空间打开文献'}</span>
                 </button>
               )}
 
@@ -275,7 +279,7 @@ export function TraceDrawer({
             <span>{target.journal}</span>
             <span aria-hidden="true">·</span>
             <span className="font-mono text-[11.5px] tabular-nums text-[#9A3412]">
-              精确引证 {precisePage}
+              {primary ? '文献主摘录' : '卡片定位'} {precisePage}
             </span>
           </div>
 
@@ -346,7 +350,7 @@ export function TraceDrawer({
         <div className="shrink-0 px-6 pb-4">
           <div className="rounded-xl border border-[#FDE68A]/90 bg-[#FEF3C7]/40 p-4">
             <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-[#9A3412]">
-              <span>综述论断 ↔ 原文证据</span>
+              <span>论断与文献摘录</span>
               <span className="font-mono text-[10.5px] font-normal tabular-nums text-[#9A3412]/80">
                 {pageText}
               </span>
@@ -367,7 +371,7 @@ export function TraceDrawer({
             {/* Verbatim Source Quote with Highlighted Phrases + Chinese Paraphrase */}
             <div>
               <div className="text-[10.5px] font-medium text-[#9A3412]/75">
-                原文核心句
+                {primary ? '文献主摘录 · 请对照具体论断' : '卡片摘录 · 待核对'}
               </div>
               <p
                 className={`mt-1 text-[13px] leading-[1.7] text-[#292524] ${

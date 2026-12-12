@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { collectionMaterials, emptyDrafts, useWorkspaceState } from './data/workspace';
+import { Reveal } from './components/LiteratureDiffBlock';
+import type { LiteratureDiff } from './data/literatureDiff';
+import { Activity, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   BarChart3,
   BookOpen,
@@ -30,8 +33,7 @@ import {
 } from 'lucide-react';
 import { ConceptPopover } from './components/ConceptPopover';
 import { HeterogeneousGraphTab } from './components/HeterogeneousGraphTab';
-import {
-  ImmersiveReaderView,
+import type {
   ReaderTargetJump,
   UploadedPdfStoreItem
 } from './components/ImmersiveReaderView';
@@ -104,9 +106,25 @@ import {
   buildPublicationMarkdown
 } from './utils/synthesisFormatter';
 
+const ImmersiveReaderView = lazy(async () => ({
+  default: (await import('./components/ImmersiveReaderView')).ImmersiveReaderView
+}));
+
 type WorkspaceStepView = 'panorama' | 'graph' | 'matrix' | 'synthesis';
 type ActiveView = SidebarMacroView | 'reader' | 'topic-workspace';
 type CanvasLayoutMode = 'closed' | 'split' | 'fullscreen';
+
+function CanvasPage({view, current, children}: {view: WorkspaceStepView; current: WorkspaceStepView; children: ReactNode}) {
+  const active = view === current;
+  const [visited, setVisited] = useState(active);
+  if (active && !visited) setVisited(true);
+  if (!visited && !active) return null;
+  return (
+    <Activity mode={active ? 'visible' : 'hidden'}>
+      <div className={'workbench-scroll rc-body rc-view-' + view}>{children}</div>
+    </Activity>
+  );
+}
 
 interface MentionOption {
   id: string;
@@ -129,7 +147,7 @@ export default function App() {
   >(null);
 
   // Canvas 3-State Layout: 'closed' (Chat only) | 'split' (50/50) | 'fullscreen' (100% Focus)
-  const [canvasMode, setCanvasMode] = useState<CanvasLayoutMode>('closed');
+  const [canvasMode, setCanvasMode] = useState<CanvasLayoutMode>('split');
   const isCanvasOpen = canvasMode !== 'closed';
   const isFullscreen =
     activeView === 'topic-workspace' && canvasMode === 'fullscreen';
@@ -147,9 +165,8 @@ export default function App() {
   const [exportedFeedback, setExportedFeedback] = useState<boolean>(false);
   const [synthesisTypology, setSynthesisTypology] =
     useState<ReviewTypology>('genealogy');
-  const [manuscriptsByTypology, setManuscriptsByTypology] = useState<
-    Record<ReviewTypology, SynthesisManuscript>
-  >(() => PRESET_STANDARD_MANUSCRIPTS);
+  const [topicDrafts, setTopicDrafts] = useState<Record<string, Record<ReviewTypology, SynthesisManuscript>>>({});
+  const [boundaryOpen, setBoundaryOpen] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState<boolean>(false);
   const exportMenuRef = useRef<HTMLDivElement>(null);
 
@@ -158,12 +175,41 @@ export default function App() {
     [topics, activeTopicId]
   );
 
-  // Core Research Question Hub & Sub-questions state (editable inside Canvas)
-  const [coreQuestion, setCoreQuestion] = useState<string>(
-    INITIAL_CORE_QUESTION
+  // Multi-thread Agent state (supports both unassigned Free Chats & Topic-bound threads)
+  const [threads, setThreads] = useState<ResearchThread[]>(
+    INITIAL_RESEARCH_THREADS
   );
-  const [coreScope, setCoreScope] = useState<string>(CORE_QUESTION_SCOPE);
-  const [coreQuestionEdited, setCoreQuestionEdited] = useState<boolean>(false);
+  const [selectedThreadId, setSelectedThreadId] =
+    useState<string>('thread-boundary');
+  const activeThread = useMemo(
+    () => threads.find((t) => t.id === selectedThreadId) ?? threads[0],
+    [threads, selectedThreadId]
+  );
+
+  const isFreeChat = !activeThread || activeThread.topicId === null;
+
+  const mountedCollection = useMemo(() => {
+    if (!activeThread?.mountedCollectionId) return null;
+    return (
+      collections.find((c) => c.id === activeThread.mountedCollectionId) ?? null
+    );
+  }, [activeThread?.mountedCollectionId, collections]);
+
+  const draftScope = isFreeChat ? 'thread-' + activeThread.id : activeTopicId;
+  const sampleTopic = draftScope === 'digital-labor';
+  const scopeCollection = isFreeChat ? mountedCollection :
+    collections.find(c => c.name === activeTopicMeta.collectionName);
+  const materials = useMemo(() => collectionMaterials(scopeCollection ?? undefined), [scopeCollection]);
+  const initialDrafts = sampleTopic ? PRESET_STANDARD_MANUSCRIPTS : emptyDrafts;
+  const initialCards = sampleTopic ? LITERATURE_CARDS : materials.cards;
+  const initialRefs = sampleTopic ? EXTRA_TRACE_REFS : materials.refs;
+
+  // Core Research Question Hub & Sub-questions state (editable inside Canvas)
+  const [coreQuestion, setCoreQuestion] = useWorkspaceState(draftScope,
+    isFreeChat ? activeThread.title : activeTopicMeta.defaultQuestion);
+  const [coreScope, setCoreScope] = useWorkspaceState(draftScope,
+    isFreeChat ? mountedCollection?.name ?? '' : activeTopicMeta.defaultScope);
+  const [coreQuestionEdited, setCoreQuestionEdited] = useWorkspaceState(draftScope, false);
   const [editingQuestion, setEditingQuestion] = useState<boolean>(false);
   const [questionDraft, setQuestionDraft] = useState<string>(
     INITIAL_CORE_QUESTION
@@ -171,7 +217,7 @@ export default function App() {
   const [scopeDraft, setScopeDraft] = useState<string>(CORE_QUESTION_SCOPE);
 
   const [subQuestions, setSubQuestions] =
-    useState<SubQuestionItem[]>(SUB_QUESTIONS);
+    useWorkspaceState<SubQuestionItem[]>(draftScope, sampleTopic ? SUB_QUESTIONS : SUB_QUESTIONS.filter(q => q.id === 'all'));
   const [editingSubQId, setEditingSubQId] = useState<string | null>(null);
   const [subQDraft, setSubQDraft] = useState<string>('');
   const [addingSubQ, setAddingSubQ] = useState<boolean>(false);
@@ -185,51 +231,30 @@ export default function App() {
   );
 
   // Lifted Mutable Research Assets State (Human-AI Co-editing)
-  const [cards, setCards] = useState<LiteratureCard[]>(LITERATURE_CARDS);
-  const [litNodes, setLitNodes] = useState<LiteratureGraphNode[]>(
-    INITIAL_LIT_GRAPH_NODES
-  );
-  const [tensionRows, setTensionRows] = useState<TensionRow[]>(TENSION_MATRIX);
-  const [extraRefs, setExtraRefs] =
-    useState<Record<string, ReferenceTraceItem>>(EXTRA_TRACE_REFS);
-
-  const [stances, setStances] = useState<Record<string, CardStance>>(() => {
-    const init: Record<string, CardStance> = {};
-    LITERATURE_CARDS.forEach((c) => {
-      init[c.id] = c.initialStance;
-    });
-    return init;
-  });
-
-  const [notesByCard, setNotesByCard] = useState<Record<string, string[]>>(
-    () => {
-      const init: Record<string, string[]> = {};
-      LITERATURE_CARDS.forEach((c) => {
-        init[c.id] = [...c.initialNotes];
-      });
-      Object.values(EXTRA_TRACE_REFS).forEach((r) => {
-        init[r.id] = [...r.initialNotes];
-      });
-      return init;
-    }
-  );
-
-  const [wikiEntries, setWikiEntries] =
-    useState<WikiEntry[]>(INITIAL_WIKI_ENTRIES);
-  const [graphEdges, setGraphEdges] =
-    useState<HeteroGraphEdge[]>(INITIAL_HETERO_EDGES);
-  const [depositedAnswers, setDepositedAnswers] = useState<
-    DepositedAnswerCard[]
-  >([]);
+  const [cards, setCards, savedCards] = useWorkspaceState<LiteratureCard[]>(draftScope, initialCards);
+  const [litNodes, setLitNodes] = useWorkspaceState<LiteratureGraphNode[]>(draftScope,
+    sampleTopic ? INITIAL_LIT_GRAPH_NODES : initialCards.map((card, index) => ({
+      id: card.graphNodeId, traceTargetId: card.id, authorsYear: card.authorsYearShort,
+      titleShort: card.title, proposition: card.oneLineAnswer, basis: card.basis,
+      subQuestions: [], x: 400, y: 100 + 180 * index
+    })));
+  const [tensionRows, setTensionRows] = useWorkspaceState<TensionRow[]>(draftScope, sampleTopic ? TENSION_MATRIX : []);
+  const [extraRefs, setExtraRefs] = useWorkspaceState<Record<string, ReferenceTraceItem>>(draftScope, initialRefs);
+  const [stances, setStances] = useWorkspaceState<Record<string, CardStance>>(draftScope,
+    Object.fromEntries(initialCards.map(c => [c.id, c.initialStance])));
+  const [notesByCard, setNotesByCard] = useWorkspaceState<Record<string, string[]>>(draftScope,
+    Object.fromEntries([...initialCards, ...Object.values(initialRefs)].map(c => [c.id, c.initialNotes])));
+  const [wikiEntries, setWikiEntries] = useWorkspaceState<WikiEntry[]>(draftScope, sampleTopic ? INITIAL_WIKI_ENTRIES : []);
+  const [graphEdges, setGraphEdges] = useWorkspaceState<HeteroGraphEdge[]>(draftScope, sampleTopic ? INITIAL_HETERO_EDGES : []);
+  const [depositedAnswers, setDepositedAnswers] = useWorkspaceState<DepositedAnswerCard[]>(draftScope, []);
+  // Global library and reader remain usable from every topic.
+  const libraryCards = useMemo(() => Array.from(new Map(
+    [...LITERATURE_CARDS, ...Object.values(savedCards).flat(), ...cards].map(c => [c.id, c])
+  ).values()), [cards, savedCards]);
+  const libraryRefs = useMemo(() => ({...EXTRA_TRACE_REFS, ...extraRefs}), [extraRefs]);
   const [timelineActivities, setTimelineActivities] =
     useState<TimelineActivity[]>(TIMELINE_ACTIVITIES);
 
-  // Multi-thread Agent state (supports both unassigned Free Chats & Topic-bound threads)
-  const [threads, setThreads] = useState<ResearchThread[]>(
-    INITIAL_RESEARCH_THREADS
-  );
-  const [selectedThreadId, setSelectedThreadId] =
-    useState<string>('thread-boundary');
   const [activeThreadByTopic, setActiveThreadByTopic] = useState<
     Record<string, string>
   >({
@@ -288,7 +313,9 @@ export default function App() {
   } | null>(null);
 
   // Immersive PDF Reader Studio Lifted State (persists progress, uploaded PDFs, highlights, Q&A, notes)
-  const [readerPaperId, setReaderPaperId] = useState<string>('card-chen-2020');
+  const [readerPaperId, setReaderPaperId] = useWorkspaceState<string>(
+    draftScope, sampleTopic ? 'card-chen-2020' : initialCards[0]?.id ?? ''
+  );
   const [readerPageByPaper, setReaderPageByPaper] = useState<
     Record<string, number>
   >({
@@ -326,20 +353,6 @@ export default function App() {
     [threads]
   );
 
-  const activeThread = useMemo(
-    () => threads.find((t) => t.id === selectedThreadId) ?? threads[0],
-    [threads, selectedThreadId]
-  );
-
-  const isFreeChat = !activeThread || activeThread.topicId === null;
-
-  const mountedCollection = useMemo(() => {
-    if (!activeThread?.mountedCollectionId) return null;
-    return (
-      collections.find((c) => c.id === activeThread.mountedCollectionId) ?? null
-    );
-  }, [activeThread?.mountedCollectionId, collections]);
-
   const messages = activeThread?.messages ?? [];
 
   const mentionOptions: MentionOption[] = useMemo(() => {
@@ -357,12 +370,10 @@ export default function App() {
       isFreeChat && mountedCollection
         ? new Set(mountedCollection.cardIds)
         : null;
-    const scopedCards = scopedCardIds
-      ? cards.filter((c) => scopedCardIds.has(c.id))
-      : cards;
+    const scopedCards = isFreeChat && !scopedCardIds ? libraryCards : cards;
     const scopedExtras = isFreeChat
       ? mountedCollection
-        ? mountedCollection.extraPapers
+        ? mountedCollection.extraPapers.filter(ep => ep.traceTargetId)
         : allCollectionExtraPapers
       : [];
 
@@ -392,6 +403,7 @@ export default function App() {
     return [...lenses, ...papers, ...concepts];
   }, [
     cards,
+    libraryCards,
     wikiEntries,
     isFreeChat,
     mountedCollection,
@@ -502,18 +514,39 @@ export default function App() {
     addingSubQ
   ]);
 
+  const [sourceWarning, setSourceWarning] = useState('');
+  const traceCards = activeView === 'topic-workspace' ? cards : libraryCards;
+  const traceRefs = activeView === 'topic-workspace' ? extraRefs : libraryRefs;
   const resolvedTraceCard = useMemo(
-    () => cards.find((c) => c.id === traceTargetId) ?? null,
-    [cards, traceTargetId]
+    () => traceCards.find((c) => c.id === traceTargetId) ?? null,
+    [traceCards, traceTargetId]
   );
 
   const resolvedExtraRef = useMemo(
     () =>
       traceTargetId && !resolvedTraceCard
-        ? extraRefs[traceTargetId] ?? null
+        ? traceRefs[traceTargetId] ?? null
         : null,
-    [traceTargetId, resolvedTraceCard, extraRefs]
+    [traceTargetId, resolvedTraceCard, traceRefs]
   );
+
+  useLayoutEffect(() => {
+    setActiveSubQuestion('all');
+    setEditingQuestion(false);
+    setEditingSubQId(null);
+    setAddingSubQ(false);
+    setNewSubQDraft('');
+    setFocusedLitNodeId(null);
+    setHighlightedCardId(null);
+    setActiveConcept(null);
+    setTraceTargetId(null);
+    setTraceClaim(null);
+    setBoundaryOpen(false);
+    setSourceWarning('');
+    setReaderTargetJump(null);
+    setMiniAgentReply(null);
+    setMiniAgentInput('');
+  }, [draftScope]);
 
   const handleSelectTopic = (topicId: string) => {
     const targetMeta = topics.find((t) => t.id === topicId);
@@ -527,10 +560,6 @@ export default function App() {
     if (preferredThreadId) {
       setSelectedThreadId(preferredThreadId);
     }
-    setCoreQuestion(targetMeta.defaultQuestion);
-    setCoreScope(targetMeta.defaultScope);
-    setQuestionDraft(targetMeta.defaultQuestion);
-    setScopeDraft(targetMeta.defaultScope);
     setEditingQuestion(false);
     setActiveSubQuestion('all');
   };
@@ -547,10 +576,6 @@ export default function App() {
       const targetMeta = topics.find((t) => t.id === topicId);
       if (targetMeta) {
         setActiveTopicId(topicId);
-        setCoreQuestion(targetMeta.defaultQuestion);
-        setCoreScope(targetMeta.defaultScope);
-        setQuestionDraft(targetMeta.defaultQuestion);
-        setScopeDraft(targetMeta.defaultScope);
         setEditingQuestion(false);
         setActiveSubQuestion('all');
       }
@@ -620,7 +645,9 @@ export default function App() {
     setFreeMenuThreadId(null);
     setFreeMoveSubmenuId(null);
     if (selectedThreadId === threadId && remaining.length > 0) {
-      setSelectedThreadId(remaining[0].id);
+      const next = remaining[0];
+      if (next.topicId) handleSelectThread(next.topicId, next.id);
+      else setSelectedThreadId(next.id);
     }
   };
 
@@ -657,10 +684,6 @@ export default function App() {
     setActiveThreadByTopic((prev) => ({ ...prev, [targetTopicId]: threadId }));
     setExpandedTopicTree((prev) => ({ ...prev, [targetTopicId]: true }));
     setSelectedThreadId(threadId);
-    setCoreQuestion(targetTopic.defaultQuestion);
-    setCoreScope(targetTopic.defaultScope);
-    setQuestionDraft(targetTopic.defaultQuestion);
-    setScopeDraft(targetTopic.defaultScope);
     setActiveView('topic-workspace');
     setArchiveMenuOpen(false);
     setFreeMenuThreadId(null);
@@ -708,7 +731,7 @@ export default function App() {
     }
 
     const extractedRefs = [
-      ...cards
+      ...libraryCards
         .filter(
           (c) =>
             allText.includes(c.authorsYearShort) ||
@@ -749,11 +772,8 @@ export default function App() {
         ? `研究边界：聚焦「${mountedCol.name}」核心语料与跨情境制度比较`
         : '研究边界：由自由探索对话升格初始化，支持在画布中继续精修时空与制度前提',
       collectionName:
-        mountedCol?.name || collections[0]?.name || '数字劳动与算法控制核心集',
-      extractedRefs:
-        extractedRefs.length > 0
-          ? Array.from(new Set(extractedRefs))
-          : ['陈龙, 2020', 'Rosenblat & Stark, 2016'],
+        mountedCol?.name || '暂未挂载文献集',
+      extractedRefs: Array.from(new Set(extractedRefs)),
       extractedConcepts:
         extractedConcepts.length > 0 ? extractedConcepts : ['制度边界锚点']
     });
@@ -779,7 +799,7 @@ export default function App() {
       defaultQuestion: q.trim(),
       defaultScope: scope.trim(),
       collectionName,
-      paperCount: matchedCollection?.paperCount ?? 6
+      paperCount: matchedCollection?.paperCount ?? 0
     };
 
     const nowLabel = new Date().toLocaleTimeString('zh-CN', {
@@ -809,10 +829,10 @@ export default function App() {
           createdAt: '由自由探索升格自动初始化'
         })),
         ...prev
-      ]);
+      ], newTopicId, []);
 
       threadDepositables.forEach((d, idx) => {
-        if (!wikiEntries.some((w) => w.term === d.conceptTerm)) {
+        if (threadDepositables.findIndex(item => item.conceptTerm === d.conceptTerm) === idx) {
           const newEntry: WikiEntry = {
             id: `w-promote-${Date.now()}-${idx}`,
             term: d.conceptTerm,
@@ -828,7 +848,7 @@ export default function App() {
             graphPosition: { x: 920, y: 150 + idx * 130 },
             humanEdited: true
           };
-          setWikiEntries((prev) => [newEntry, ...prev]);
+          setWikiEntries((prev) => [newEntry, ...prev], newTopicId, []);
         }
       });
     }
@@ -850,10 +870,6 @@ export default function App() {
     setActiveThreadByTopic((prev) => ({ ...prev, [newTopicId]: threadId }));
     setExpandedTopicTree((prev) => ({ ...prev, [newTopicId]: true }));
     setSelectedThreadId(threadId);
-    setCoreQuestion(newTopic.defaultQuestion);
-    setCoreScope(newTopic.defaultScope);
-    setQuestionDraft(newTopic.defaultQuestion);
-    setScopeDraft(newTopic.defaultScope);
     setEditingQuestion(false);
     setActiveSubQuestion('all');
     setWorkspaceView('panorama');
@@ -894,7 +910,7 @@ export default function App() {
       defaultQuestion: payload.defaultQuestion,
       defaultScope: payload.defaultScope,
       collectionName: payload.collectionName,
-      paperCount: matchedCollection?.paperCount ?? 6
+      paperCount: matchedCollection?.paperCount ?? 0
     };
     const starterThread: ResearchThread = {
       id: newThreadId,
@@ -911,10 +927,6 @@ export default function App() {
     setActiveThreadByTopic((prev) => ({ ...prev, [newTopicId]: newThreadId }));
     setSelectedThreadId(newThreadId);
     setExpandedTopicTree((prev) => ({ ...prev, [newTopicId]: true }));
-    setCoreQuestion(payload.defaultQuestion);
-    setCoreScope(payload.defaultScope);
-    setQuestionDraft(payload.defaultQuestion);
-    setScopeDraft(payload.defaultScope);
     setEditingQuestion(false);
     setActiveSubQuestion('all');
     setWorkspaceView('panorama');
@@ -968,8 +980,23 @@ export default function App() {
   };
 
   const handleOpenTraceDrawer = (targetId: string, contextClaim?: string) => {
+    if (!traceCards.some(c => c.id === targetId) && !traceRefs[targetId]) {
+      setSourceWarning('当前材料中找不到这条引用，请重新关联文献。');
+      return;
+    }
+    setSourceWarning('');
     setTraceTargetId(targetId);
     setTraceClaim(contextClaim ?? null);
+  };
+
+  const openReader = () => {
+    if (readerPaperId || cards.length) {
+      if (!readerPaperId) setReaderPaperId(cards[0].id);
+      setReaderTargetJump(null);
+      setActiveView('reader');
+    } else {
+      handleOpenCollections(scopeCollection?.id);
+    }
   };
 
   const handleOpenInReadingSpace = (
@@ -982,13 +1009,18 @@ export default function App() {
       Boolean(BUILTIN_READER_PAPERS[targetId]) ||
       Boolean(readerUploadedPdfs[targetId]) ||
       Boolean(paperOverviews[targetId]) ||
-      cards.some((c) => c.id === targetId) ||
-      Boolean(extraRefs[targetId]) ||
+      traceCards.some((c) => c.id === targetId) ||
+      Boolean(traceRefs[targetId]) ||
       allCollectionExtraPapers.some(
         (ep) => ep.id === targetId || ep.traceTargetId === targetId
       );
 
-    const resolvedPaperId = isKnownPaper ? targetId : 'card-chen-2020';
+    if (!isKnownPaper) {
+      setSourceWarning('未找到对应文献，无法打开精读。');
+      return;
+    }
+    setSourceWarning('');
+    const resolvedPaperId = allCollectionExtraPapers.find(ep => ep.id === targetId)?.traceTargetId ?? targetId;
 
     setTraceTargetId(null);
     setTraceClaim(null);
@@ -1110,18 +1142,18 @@ export default function App() {
     summary: string;
     topicId: string;
   }) => {
-    const targetTopic =
-      topics.find((t) => t.id === payload.topicId) ?? activeTopicMeta;
+    const targetTopic = topics.find(t => t.id === payload.topicId);
+    if (!targetTopic) return;
     setDepositedAnswers((prev) => [
       {
         id: `dep-col-${Date.now()}`,
         title: `文献库推送：《${payload.authorsYearShort}》`,
         answer: `${payload.title} —— ${payload.summary}`,
-        subQuestion: activeSubQuestion,
+        subQuestion: targetTopic.id === draftScope ? activeSubQuestion : 'all',
         createdAt: '刚刚从 Collections 推送'
       },
       ...prev
-    ]);
+    ], targetTopic.id, []);
     setTimelineActivities((prev) => [
       {
         id: `act-col-push-${Date.now()}`,
@@ -1134,7 +1166,8 @@ export default function App() {
       },
       ...prev
     ]);
-    pushSyncNotice(`从文献库推送《${payload.authorsYearShort}》至课题画布`);
+    pushSyncNotice('从文献库推送《' + payload.authorsYearShort + '》至课题画布',
+      activeThreadByTopic[targetTopic.id]);
   };
 
   const handleReaderSyncToGraph = (payload: {
@@ -1230,7 +1263,7 @@ export default function App() {
   };
 
   const handleEnterTopicWorkbench = (topicId?: string) => {
-    if (topicId && topicId !== activeTopicId) {
+    if (topicId && topicId !== draftScope) {
       handleSelectTopic(topicId);
     } else {
       setActiveView('topic-workspace');
@@ -1268,8 +1301,7 @@ export default function App() {
     }));
   };
 
-  const pushSyncNotice = (summary: string) => {
-    const targetThreadId = activeThread?.id;
+  const pushSyncNotice = (summary: string, targetThreadId = activeThread?.id) => {
     if (!targetThreadId) return;
     const noticeText = `已同步您对${summary}的手动修订，后续对话推理与综述生成将严格沿用该锁定版本。`;
     const nowLabel = new Date().toLocaleTimeString('zh-CN', {
@@ -1303,7 +1335,7 @@ export default function App() {
 
   const handleInspectConcept = (term: string, rect: DOMRect) => {
     const fromWiki = wikiEntries.find((w) => w.term === term);
-    const fromGlossary = CONCEPT_GLOSSARY[term];
+    const fromGlossary = sampleTopic ? CONCEPT_GLOSSARY[term] : undefined;
     const resolved = fromWiki || fromGlossary;
     if (!resolved) return;
     setActiveConcept({ entry: resolved, rect });
@@ -1545,7 +1577,7 @@ export default function App() {
     const count = litNodes.length;
     const newNode: LiteratureGraphNode = {
       id: newId,
-      traceTargetId: cards[0]?.id || 'card-chen-2020',
+      traceTargetId: '',
       authorsYear: payload.authorsYear,
       titleShort: payload.titleShort,
       proposition: payload.proposition,
@@ -1667,10 +1699,10 @@ export default function App() {
       pages: payload.pages,
       explanationPath: payload.explanationPath,
       subQuestions:
-        activeSubQuestion === 'all' ? ['q1', 'q2'] : [activeSubQuestion],
+        activeSubQuestion === 'all' ? [] : [activeSubQuestion],
       oneLineAnswer: payload.oneLineAnswer,
       crossContextWarning: payload.crossContextWarning,
-      graphNodeId: 'lit-chen',
+      graphNodeId: 'lit-' + newId,
       basis: {
         field: payload.field,
         method: payload.method,
@@ -1691,8 +1723,7 @@ export default function App() {
       sourceExcerpt: {
         page: payload.pages,
         precisePage: payload.pages.split(',')[0],
-        quote: payload.oneLineAnswer,
-        quoteTranslation: payload.oneLineAnswer,
+        quote: '暂无原文，仅有研究者摘要。',
         contextNote:
           payload.crossContextWarning ||
           `方法与场域基石：${payload.field} · ${payload.method}`
@@ -1709,6 +1740,11 @@ export default function App() {
       humanEdited: true
     };
     setCards((prev) => [...prev, newCard]);
+    setLitNodes(prev => [...prev, {
+      id: newCard.graphNodeId, traceTargetId: newCard.id, authorsYear: newCard.authorsYearShort,
+      titleShort: newCard.title, proposition: newCard.oneLineAnswer, basis: newCard.basis,
+      subQuestions: newCard.subQuestions, x: 400, y: 100 + 180 * prev.length
+    }]);
     setStances((prev) => ({ ...prev, [newId]: 'neutral' }));
     setNotesByCard((prev) => ({ ...prev, [newId]: [] }));
     pushSyncNotice(`新增文献回答卡「${newCard.authorsYearShort}」`);
@@ -1717,6 +1753,9 @@ export default function App() {
   const handleDeleteCard = (cardId: string) => {
     const target = cards.find((c) => c.id === cardId);
     setCards((prev) => prev.filter((c) => c.id !== cardId));
+    const removedNodes = new Set(litNodes.filter(n => n.traceTargetId === cardId).map(n => n.id));
+    setLitNodes(prev => prev.filter(node => !removedNodes.has(node.id)));
+    setGraphEdges(prev => prev.filter(edge => !removedNodes.has(edge.fromId) && !removedNodes.has(edge.toId)));
     pushSyncNotice(`移除文献回答卡「${target?.authorsYearShort || cardId}」`);
   };
 
@@ -2181,7 +2220,13 @@ export default function App() {
       content: trimmed
     };
 
-    const agentMsg: AgentMessage = matchedLens
+    const agentMsg: AgentMessage = !sampleTopic && !isFreeChat
+      ? {
+          id: 'msg-a-' + (Date.now() + 1), role: 'agent', timestamp: '刚刚 ' + nowLabel,
+          content: '当前课题「' + activeTopicMeta.title + '」有 ' + cards.length +
+            ' 篇文献卡片。请在全景中选择与问题相关的材料，核对出处后再写入综述。本次未执行检索。'
+        }
+      : matchedLens
       ? {
           id: `msg-a-${Date.now() + 1}`,
           role: 'agent',
@@ -2311,7 +2356,10 @@ export default function App() {
     let answerText = '';
     let actionBadge: string | undefined;
 
-    if (
+    if (!sampleTopic) {
+      answerText = '当前画布有 ' + cards.length + ' 篇文献、' + tensionRows.length +
+        ' 组对比。可从全景选择文献，再将对比写入本课题的综述。';
+    } else if (
       (trimmed.includes('连结') || trimmed.includes('连线')) &&
       litNodes.length >= 2 &&
       wikiEntries.some((w) => !!w.graphPosition)
@@ -2439,6 +2487,66 @@ export default function App() {
     setTimeout(() => setExportedFeedback(false), 2000);
   };
 
+  const manuscriptsByTypology = topicDrafts[draftScope] ?? initialDrafts;
+  const activeDraft = manuscriptsByTypology[synthesisTypology];
+  const [readingLink, setReadingLink] = useState<{
+    scope: string;
+    typology: ReviewTypology;
+    diffId: string;
+    origin: HTMLButtonElement;
+    sourceView: WorkspaceStepView;
+  } | null>(null);
+  const pendingFocus = useRef<'paragraph' | 'origin' | null>(null);
+  const linkedDiff = readingLink?.scope === draftScope && readingLink.typology === synthesisTypology ? readingLink : null;
+
+  useLayoutEffect(() => {
+    if (!linkedDiff || !pendingFocus.current) return;
+    if (workspaceView === 'synthesis' && pendingFocus.current === 'paragraph') {
+      const paragraph = document.getElementById('draft-diff-' + linkedDiff.diffId);
+      paragraph?.focus({preventScroll: true});
+      paragraph?.scrollIntoView({block: 'start', behavior: 'instant'});
+      pendingFocus.current = null;
+    } else if (workspaceView === linkedDiff.sourceView && pendingFocus.current === 'origin') {
+      if (linkedDiff.origin.isConnected) {
+        linkedDiff.origin.focus({preventScroll: true});
+        linkedDiff.origin.scrollIntoView({block: 'nearest', behavior: 'instant'});
+      }
+      pendingFocus.current = null;
+    }
+  }, [linkedDiff, workspaceView]);
+
+  const viewDraftParagraph = (diffId: string, origin: HTMLButtonElement) => {
+    setReadingLink({scope: draftScope, typology: synthesisTypology, diffId, origin, sourceView: workspaceView});
+    pendingFocus.current = 'paragraph';
+    setWorkspaceView('synthesis');
+  };
+
+  const adoptedDiffIds = activeDraft.sections.flatMap(section =>
+    section.paragraphs.flatMap(paragraph => paragraph.diff ? [paragraph.diff.id] : [])
+  );
+
+  const adoptDiff = (diff: LiteratureDiff) => {
+    setTopicDrafts(previous => {
+      const drafts = previous[draftScope] ?? initialDrafts;
+      const draft = drafts[synthesisTypology];
+      if (draft.sections.some(section => section.paragraphs.some(p => p.diff?.id === diff.id))) return previous;
+      const section = draft.sections[0];
+      if (!section) return previous;
+      const leftAnchor = diff.left.evidence?.id ?? diff.left.id;
+      const rightAnchor = diff.right.evidence?.id ?? diff.right.id;
+      const interpretation = diff.interpretation ?? (diff.relation + '，对比摘意待核对。');
+      const content = diff.left.claim + ' [[cite:' + leftAnchor + ']] ' +
+        diff.right.claim + ' [[cite:' + rightAnchor + ']] 研究者的比较解释：' + interpretation;
+      const paragraph = {
+        id: 'diff-' + diff.id, moveType: 'dialogue' as const, moveTitle: '跨文献对比',
+        content, citationIds: [diff.left.id, diff.right.id], diff, humanEdited: true,
+        evidenceBaseline: diff.left.evidence || diff.right.evidence ? content : undefined
+      };
+      const updated = {...section, paragraphs: [ ...section.paragraphs.slice(0, 1), paragraph, ...section.paragraphs.slice(1) ]};
+      return {...previous, [draftScope]: {...drafts, [synthesisTypology]: {...draft, sections: [updated, ...draft.sections.slice(1)]}}};
+    });
+  };
+
   const handleExportSynthesis = (format: 'docx' | 'md') => {
     const activeManuscript = manuscriptsByTypology[synthesisTypology];
     const activeMeta =
@@ -2451,7 +2559,8 @@ export default function App() {
         activeManuscript,
         activeMeta.label,
         coreQuestion,
-        cards
+        cards,
+        extraRefs
       );
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -2466,7 +2575,8 @@ export default function App() {
         coreQuestion,
         cards,
         'journal',
-        'apa'
+        'apa',
+        extraRefs
       );
       const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
       const url = URL.createObjectURL(blob);
@@ -2505,7 +2615,7 @@ export default function App() {
     const resolvedTopicId =
       targetTopicId || matchedThread?.topicId || activeTopicId;
 
-    if (!isTargetFreeThread && resolvedTopicId !== activeTopicId) {
+    if (!isTargetFreeThread && resolvedTopicId !== draftScope) {
       handleSelectTopic(resolvedTopicId);
     }
 
@@ -2603,7 +2713,7 @@ export default function App() {
     const selectedSq = subQuestions.find((sq) => sq.id === activeSubQuestion);
     const prefix = (selectedSq?.code || activeSubQuestion).toUpperCase() + ':';
     const matched = tensionRows.filter((r) => r.dimension.startsWith(prefix));
-    return matched.length > 0 ? matched : tensionRows;
+    return matched;
   }, [activeSubQuestion, subQuestions, tensionRows]);
 
   return (
@@ -2674,7 +2784,7 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => setActiveView('reader')}
+              onClick={openReader}
               title="原文精读空间"
               className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-left text-xs transition-colors ${
                 activeView === 'reader'
@@ -3023,7 +3133,7 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => setActiveView('reader')}
+              onClick={openReader}
               className={`rounded-md px-2.5 py-1 font-medium ${
                 activeView === 'reader'
                   ? 'bg-[#EEF2FF] text-[#4F46E5]'
@@ -3047,10 +3157,11 @@ export default function App() {
         </div>
 
         {activeView === 'reader' ? (
+          <Suspense fallback={<p role="status" className="m-auto text-sm text-gray-500">正在打开精读空间…</p>}>
           <ImmersiveReaderView
-            activeTopicTitle={activeTopicMeta.title}
-            cards={cards}
-            extraRefs={extraRefs}
+            activeTopicTitle={isFreeChat ? activeThread.title : activeTopicMeta.title}
+            cards={libraryCards}
+            extraRefs={libraryRefs}
             extraPapers={allCollectionExtraPapers}
             litNodes={litNodes}
             paperOverviews={paperOverviews}
@@ -3103,6 +3214,7 @@ export default function App() {
             onSyncToDictionary={handleReaderSyncToDictionary}
             onPushInsightsToTopic={handleReaderPushInsightsToTopic}
           />
+          </Suspense>
         ) : activeView !== 'topic-workspace' ? (
           <LeftSidebarViews
             view={activeView}
@@ -3110,7 +3222,7 @@ export default function App() {
             activeTopicTitle={activeTopicMeta.title}
             collections={collections}
             selectedCollectionId={selectedCollectionId}
-            cards={cards}
+            cards={libraryCards}
             litNodes={litNodes}
             tensionCount={tensionRows.length}
             stances={stances}
@@ -3497,7 +3609,7 @@ export default function App() {
                   isFullscreen
                     ? 'hidden'
                     : isCanvasOpen
-                      ? 'flex w-full lg:w-1/2 lg:border-r lg:border-[#E5E7EB]'
+                      ? 'hidden lg:flex lg:w-[37%] lg:border-r lg:border-[#ededed]'
                       : 'flex w-full'
                 } min-h-0 flex-col bg-white transition-all duration-200`}
               >
@@ -3524,7 +3636,7 @@ export default function App() {
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                           {(isFreeChat
                             ? FREE_CHAT_STARTERS
-                            : COLD_START_STARTERS
+                            : sampleTopic ? COLD_START_STARTERS : []
                           ).map((starter) => (
                             <button
                               key={starter.id}
@@ -3781,147 +3893,20 @@ export default function App() {
                 </div>
               </section>
 
-              {/* Right Artifact Canvas (50% Split or 100% Fullscreen Focus Mode) */}
               {isCanvasOpen && (
-                <section
-                  className={`flex min-h-0 flex-col transition-all duration-200 ${
-                    isFullscreen
-                      ? 'w-full flex-1 bg-[#FAF9F6]'
-                      : 'w-full bg-[#F9FAFB] lg:w-1/2'
-                  }`}
-                >
-                  {/* Canvas Header: Topic Label (in Fullscreen) + Tabs + 3-State Layout Switcher + Close */}
-                  <div
-                    className={`flex h-11 shrink-0 items-center justify-between gap-3 border-b px-5 ${
-                      isFullscreen
-                        ? 'border-[#E7E3DA] bg-[#FAF9F6]'
-                        : 'border-[#E5E7EB] bg-white'
-                    }`}
-                  >
-                    <div className="flex min-w-0 items-center gap-5 overflow-x-auto">
-                      {isFullscreen && (
-                        <div className="hidden items-center gap-2 border-r border-[#E7E3DA] pr-4 md:flex shrink-0">
-                          <span className="font-serif-academic text-xs font-semibold text-[#18181B]">
-                            {activeTopicMeta.title}
-                          </span>
-                        </div>
+                <section aria-label="研究画布" className={`research-canvas flex min-h-0 min-w-0 flex-col bg-white ${isFullscreen ? 'w-full' : 'flex-1'}`}>
+                  <header className="rc-header">
+                    <nav aria-label="研究画布视图">
+                      {([{ id: 'panorama', label: '全景' }, { id: 'graph', label: '图谱' }, { id: 'matrix', label: '矩阵' }, { id: 'synthesis', label: '综述' }] as const).map(tab =>
+                        <button key={tab.id} aria-current={workspaceView === tab.id ? 'page' : undefined} onClick={() => setWorkspaceView(tab.id)}>{tab.label}</button>
                       )}
-                      <nav
-                        aria-label="研究画布视图"
-                        className="flex items-center gap-5 overflow-x-auto"
-                      >
-                        {(
-                          [
-                            { id: 'panorama', label: '问题全景' },
-                            { id: 'graph', label: '概念图谱' },
-                            { id: 'matrix', label: '张力矩阵' },
-                            { id: 'synthesis', label: '长篇综述' }
-                          ] as const
-                        ).map(({ id, label }) => {
-                          const active = workspaceView === id;
-                          return (
-                            <button
-                              key={id}
-                              type="button"
-                              onClick={() => setWorkspaceView(id)}
-                              className={`shrink-0 border-b-2 py-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
-                                active
-                                  ? 'border-[#4F46E5] font-semibold text-[#18181B]'
-                                  : 'border-transparent text-[#6B7280] hover:text-[#18181B]'
-                              }`}
-                            >
-                              {label}
-                            </button>
-                          );
-                        })}
-                      </nav>
-                    </div>
-
-                    {/* Right: 3-State Layout Switcher + Exit Fullscreen / Close Canvas */}
-                    <div className="flex shrink-0 items-center gap-2">
-                      <div
-                        role="group"
-                        aria-label="画布屏幕布局切换"
-                        className="hidden sm:inline-flex items-center rounded-lg border border-[#E7E3DA] bg-[#F4F2EC] p-0.5"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => setCanvasMode('closed')}
-                          title="收起画布，专注自由聊天"
-                          className="rounded-md px-2 py-1 text-[11px] font-medium text-[#52525B] transition-colors hover:bg-white/70 hover:text-[#18181B] whitespace-nowrap"
-                        >
-                          对话流
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setCanvasMode('split')}
-                          title="人机协同 50/50 分屏"
-                          className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
-                            canvasMode === 'split'
-                              ? 'bg-white text-[#18181B] shadow-2xs'
-                              : 'text-[#52525B] hover:text-[#18181B]'
-                          }`}
-                        >
-                          协同分屏
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setCanvasMode((curr) =>
-                              curr === 'fullscreen' ? 'split' : 'fullscreen'
-                            )
-                          }
-                          title={
-                            isFullscreen
-                              ? '退出全屏回到分屏 (Esc)'
-                              : '展开 100% 全局全屏视图'
-                          }
-                          className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
-                            isFullscreen
-                              ? 'bg-[#18181B] text-[#FAF9F6] shadow-2xs'
-                              : 'text-[#52525B] hover:text-[#18181B]'
-                          }`}
-                        >
-                          {isFullscreen ? (
-                            <>
-                              <Minimize2 className="h-3 w-3" />
-                              <span>退出全屏</span>
-                            </>
-                          ) : (
-                            <>
-                              <Maximize2 className="h-3 w-3" />
-                              <span>展开全屏</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-
-                      {isFullscreen && (
-                        <button
-                          type="button"
-                          onClick={() => setCanvasMode('split')}
-                          title="退出全屏（Esc）"
-                          className="inline-flex sm:hidden items-center gap-1 rounded-md border border-[#E7E3DA] bg-white px-2 py-1 text-xs font-medium text-[#18181B] whitespace-nowrap"
-                        >
-                          <Minimize2 className="h-3.5 w-3.5" />
-                          <span>退出全屏</span>
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => setCanvasMode('closed')}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[#6B7280] transition-colors hover:bg-gray-200/60 hover:text-[#18181B] whitespace-nowrap"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                        <span>关闭画布</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Compact Sub-Question & Core Problem Strip inside Canvas */}
-                  {workspaceView !== 'synthesis' && (
-                    <div className="shrink-0 border-b border-[#E5E7EB] bg-white px-5 py-3">
+                    </nav>
+                    <button className="rc-boundary" aria-controls="canvas-boundary" aria-expanded={boundaryOpen} onClick={() => setBoundaryOpen(v => !v)}>
+                      问题边界 <ChevronDown size={14} className={boundaryOpen ? 'rotated' : ''}/>
+                    </button>
+                  </header>
+                  <Reveal open={boundaryOpen} id="canvas-boundary">
+                    <div className="rc-boundary-sheet">
                       {isFreeChat ? (
                         <div className="flex items-center justify-between gap-3">
                           <div className="min-w-0">
@@ -4171,22 +4156,19 @@ export default function App() {
                           </button>
                         )}
                       </div>
+                      <div className="rc-layout-options">
+                        <button onClick={() => {setCanvasMode(isFullscreen ? 'split' : 'fullscreen'); setBoundaryOpen(false);}}>{isFullscreen ? '返回分屏' : '展开全屏'}</button>
+                        <button onClick={() => {setCanvasMode('closed'); setBoundaryOpen(false);}}>收起研究画布</button>
+                      </div>
                     </div>
-                  )}
-
-                  {/* Canvas Body */}
-                  <div
-                    className={`workbench-scroll min-h-0 flex-1 ${
-                      isFullscreen && workspaceView === 'graph'
-                        ? 'overflow-hidden p-4'
-                        : isFullscreen
-                          ? 'overflow-y-auto px-8 py-6 pb-24'
-                          : 'overflow-y-auto p-5'
-                    }`}
-                  >
-                    {workspaceView === 'panorama' && (
+                  </Reveal>
+                  <div key={draftScope} className="contents">
+                    <CanvasPage current={workspaceView} view="panorama">
                       <PanoramaAnswersTab
-                        isFullscreen={isFullscreen}
+                        rows={tensionRows}
+                        adoptedIds={adoptedDiffIds}
+                        onAdopt={adoptDiff}
+                        onViewDraft={viewDraftParagraph}
                         subQuestions={subQuestions}
                         cards={cards}
                         depositedAnswers={depositedAnswers}
@@ -4203,9 +4185,9 @@ export default function App() {
                         onDeleteCard={handleDeleteCard}
                         onMoveCardPath={handleMoveCardPath}
                       />
-                    )}
+                    </CanvasPage>
 
-                    {workspaceView === 'graph' && (
+                    <CanvasPage current={workspaceView} view="graph">
                       <HeterogeneousGraphTab
                         isFullscreen={isFullscreen}
                         coreQuestion={coreQuestion}
@@ -4228,21 +4210,32 @@ export default function App() {
                         onCreateEdge={handleCreateEdge}
                         onDeleteEdge={handleDeleteEdge}
                       />
-                    )}
+                    </CanvasPage>
 
-                    {workspaceView === 'matrix' && (
+                    <CanvasPage current={workspaceView} view="matrix">
                       <TensionMatrixTab
                         isFullscreen={isFullscreen}
                         rows={visibleTensionRows}
+                        cards={cards}
+                        extraRefs={extraRefs}
+                        adoptedIds={adoptedDiffIds}
+                        onAdopt={adoptDiff}
+                        onViewDraft={viewDraftParagraph}
                         onUpdateRow={handleUpdateTensionRow}
                         onCreateRow={handleCreateTensionRow}
                         onDeleteRow={handleDeleteTensionRow}
                         onOpenTrace={(id) => handleOpenTraceDrawer(id)}
                       />
-                    )}
+                    </CanvasPage>
 
-                    {workspaceView === 'synthesis' && (
+                    <CanvasPage current={workspaceView} view="synthesis">
                       <MultiGenreSynthesisTab
+                        onAdoptDiff={adoptDiff}
+                        linkedDiffId={linkedDiff?.origin.isConnected ? linkedDiff.diffId : undefined}
+                        onReturnToComparison={() => {
+                          pendingFocus.current = 'origin';
+                          setWorkspaceView(linkedDiff?.sourceView ?? 'panorama');
+                        }}
                         isFullscreen={isFullscreen}
                         coreQuestion={coreQuestion}
                         coreScope={coreScope}
@@ -4258,9 +4251,9 @@ export default function App() {
                         manuscriptsByTypology={manuscriptsByTypology}
                         onTypologyChange={setSynthesisTypology}
                         onUpdateManuscript={(typ, ms) =>
-                          setManuscriptsByTypology((prev) => ({
+                          setTopicDrafts((prev) => ({
                             ...prev,
-                            [typ]: ms
+                            [draftScope]: {...(prev[draftScope] ?? initialDrafts), [typ]: ms}
                           }))
                         }
                         onOpenTrace={handleOpenTraceDrawer}
@@ -4270,7 +4263,7 @@ export default function App() {
                         onAddNote={handleAddNote}
                         onNotifySync={pushSyncNotice}
                       />
-                    )}
+                    </CanvasPage>
                   </div>
                 </section>
               )}
@@ -4601,7 +4594,7 @@ export default function App() {
                   onClick={() => {
                     setPrefsModalOpen(false);
                     handleSelectTopic('digital-labor');
-                    handleOpenTraceDrawer('card-rosenblat-2016');
+                    requestAnimationFrame(() => setTraceTargetId('card-rosenblat-2016'));
                   }}
                   className="mt-2 font-medium text-[#4F46E5] hover:underline"
                 >
@@ -4613,6 +4606,12 @@ export default function App() {
         </div>
       )}
 
+      {sourceWarning && (
+        <div role="alert" className="fixed inset-x-4 bottom-5 z-[80] mx-auto flex w-fit max-w-full items-center gap-3 rounded-lg bg-stone-900 px-4 py-3 text-sm text-white">
+          {sourceWarning}
+          <button type="button" className="underline" onClick={() => setSourceWarning('')}>关闭</button>
+        </div>
+      )}
       {/* Concept Popover */}
       <ConceptPopover
         concept={activeConcept?.entry ?? null}
