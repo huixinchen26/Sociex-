@@ -313,7 +313,9 @@ export default function App() {
   } | null>(null);
 
   // Immersive PDF Reader Studio Lifted State (persists progress, uploaded PDFs, highlights, Q&A, notes)
-  const [readerPaperId, setReaderPaperId] = useState<string>('card-chen-2020');
+  const [readerPaperId, setReaderPaperId] = useWorkspaceState<string>(
+    draftScope, sampleTopic ? 'card-chen-2020' : initialCards[0]?.id ?? ''
+  );
   const [readerPageByPaper, setReaderPageByPaper] = useState<
     Record<string, number>
   >({
@@ -541,6 +543,7 @@ export default function App() {
     setTraceClaim(null);
     setBoundaryOpen(false);
     setSourceWarning('');
+    setReaderTargetJump(null);
     setMiniAgentReply(null);
     setMiniAgentInput('');
   }, [draftScope]);
@@ -642,7 +645,9 @@ export default function App() {
     setFreeMenuThreadId(null);
     setFreeMoveSubmenuId(null);
     if (selectedThreadId === threadId && remaining.length > 0) {
-      setSelectedThreadId(remaining[0].id);
+      const next = remaining[0];
+      if (next.topicId) handleSelectThread(next.topicId, next.id);
+      else setSelectedThreadId(next.id);
     }
   };
 
@@ -984,6 +989,16 @@ export default function App() {
     setTraceClaim(contextClaim ?? null);
   };
 
+  const openReader = () => {
+    if (readerPaperId || cards.length) {
+      if (!readerPaperId) setReaderPaperId(cards[0].id);
+      setReaderTargetJump(null);
+      setActiveView('reader');
+    } else {
+      handleOpenCollections(scopeCollection?.id);
+    }
+  };
+
   const handleOpenInReadingSpace = (
     targetId: string,
     pageNumber?: number,
@@ -1127,8 +1142,8 @@ export default function App() {
     summary: string;
     topicId: string;
   }) => {
-    const targetTopic =
-      topics.find((t) => t.id === payload.topicId) ?? activeTopicMeta;
+    const targetTopic = topics.find(t => t.id === payload.topicId);
+    if (!targetTopic) return;
     setDepositedAnswers((prev) => [
       {
         id: `dep-col-${Date.now()}`,
@@ -1684,7 +1699,7 @@ export default function App() {
       pages: payload.pages,
       explanationPath: payload.explanationPath,
       subQuestions:
-        activeSubQuestion === 'all' ? ['q1', 'q2'] : [activeSubQuestion],
+        activeSubQuestion === 'all' ? [] : [activeSubQuestion],
       oneLineAnswer: payload.oneLineAnswer,
       crossContextWarning: payload.crossContextWarning,
       graphNodeId: 'lit-' + newId,
@@ -1725,6 +1740,11 @@ export default function App() {
       humanEdited: true
     };
     setCards((prev) => [...prev, newCard]);
+    setLitNodes(prev => [...prev, {
+      id: newCard.graphNodeId, traceTargetId: newCard.id, authorsYear: newCard.authorsYearShort,
+      titleShort: newCard.title, proposition: newCard.oneLineAnswer, basis: newCard.basis,
+      subQuestions: newCard.subQuestions, x: 400, y: 100 + 180 * prev.length
+    }]);
     setStances((prev) => ({ ...prev, [newId]: 'neutral' }));
     setNotesByCard((prev) => ({ ...prev, [newId]: [] }));
     pushSyncNotice(`新增文献回答卡「${newCard.authorsYearShort}」`);
@@ -1733,6 +1753,9 @@ export default function App() {
   const handleDeleteCard = (cardId: string) => {
     const target = cards.find((c) => c.id === cardId);
     setCards((prev) => prev.filter((c) => c.id !== cardId));
+    const removedNodes = new Set(litNodes.filter(n => n.traceTargetId === cardId).map(n => n.id));
+    setLitNodes(prev => prev.filter(node => !removedNodes.has(node.id)));
+    setGraphEdges(prev => prev.filter(edge => !removedNodes.has(edge.fromId) && !removedNodes.has(edge.toId)));
     pushSyncNotice(`移除文献回答卡「${target?.authorsYearShort || cardId}」`);
   };
 
@@ -2536,7 +2559,8 @@ export default function App() {
         activeManuscript,
         activeMeta.label,
         coreQuestion,
-        cards
+        cards,
+        extraRefs
       );
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -2551,7 +2575,8 @@ export default function App() {
         coreQuestion,
         cards,
         'journal',
-        'apa'
+        'apa',
+        extraRefs
       );
       const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
       const url = URL.createObjectURL(blob);
@@ -2759,7 +2784,7 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => setActiveView('reader')}
+              onClick={openReader}
               title="原文精读空间"
               className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-left text-xs transition-colors ${
                 activeView === 'reader'
@@ -3108,7 +3133,7 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => setActiveView('reader')}
+              onClick={openReader}
               className={`rounded-md px-2.5 py-1 font-medium ${
                 activeView === 'reader'
                   ? 'bg-[#EEF2FF] text-[#4F46E5]'

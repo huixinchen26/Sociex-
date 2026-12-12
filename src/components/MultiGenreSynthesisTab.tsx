@@ -1,5 +1,4 @@
 import { EvidenceArea, PassageButton } from './PassageEvidence';
-import { citedPassage } from '../data/literatureDiff';
 import { EmbeddedDiff } from './LiteratureDiffBlock';
 import { compareCard, type LiteratureDiff } from '../data/literatureDiff';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
@@ -53,6 +52,8 @@ import {
   SynthesisParagraph,
   SynthesisSection,
   buildBibliographyList,
+  editableParagraphText,
+  inlineSourceIds,
   cleanBibliographyTitle
 } from '../data/synthesisPresets';
 import {
@@ -276,8 +277,8 @@ export function MultiGenreSynthesisTab({
   );
 
   const bibliographyList = useMemo(
-    () => buildBibliographyList(activeManuscript.sections, cards),
-    [activeManuscript.sections, cards]
+    () => buildBibliographyList(activeManuscript.sections, cards, extraRefs),
+    [activeManuscript.sections, cards, extraRefs]
   );
 
   const conceptAnchors = useMemo(
@@ -644,7 +645,8 @@ export function MultiGenreSynthesisTab({
       coreQuestion,
       cards,
       writingMode,
-      citationStyle
+      citationStyle,
+      extraRefs
     );
 
     try {
@@ -663,7 +665,8 @@ export function MultiGenreSynthesisTab({
         activeManuscript,
         activeMeta.label,
         coreQuestion,
-        cards
+        cards,
+        extraRefs
       );
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -678,7 +681,8 @@ export function MultiGenreSynthesisTab({
         coreQuestion,
         cards,
         'journal',
-        'apa'
+        'apa',
+        extraRefs
       );
       const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
       const url = URL.createObjectURL(blob);
@@ -718,10 +722,7 @@ export function MultiGenreSynthesisTab({
     paragraph: SynthesisParagraph
   ) => {
     setEditingParagraph({ sectionId, paragraphId: paragraph.id });
-    const inline = new Set(Array.from(paragraph.content.matchAll(/\[\[cite:([\w-]+)\]\]/g),
-      ([, id]) => citedPassage(paragraph.diff, id)?.paperId ?? id));
-    const trailing = paragraph.citationIds.filter(id => !inline.has(id));
-    setDraftParagraphText(paragraph.content + trailing.map(id => '[[cite:' + id + ']]').join(''));
+    setDraftParagraphText(editableParagraphText(paragraph));
   };
 
   const handleInsertCitationMarker = (citeId: string) => {
@@ -767,14 +768,6 @@ export function MultiGenreSynthesisTab({
       return;
     }
 
-    const extractedCiteIds = Array.from(
-      new Set(
-        Array.from(trimmed.matchAll(/\[\[cite:([a-zA-Z0-9_-]+)\]\]/g)).map(
-          (m) => m[1]
-        )
-      )
-    );
-
     const targetSec = activeManuscript.sections.find(
       (s) => s.id === editingParagraph.sectionId
     );
@@ -792,7 +785,7 @@ export function MultiGenreSynthesisTab({
               previousContent: p.previousContent ?? p.content,
               previousCitationIds: p.previousCitationIds ?? p.citationIds,
               content: trimmed,
-              citationIds: [...new Set(extractedCiteIds.map(id => citedPassage(p.diff, id)?.paperId ?? id))],
+              citationIds: inlineSourceIds(trimmed, p.diff),
               humanEdited: true,
               lastActionLabel: '人工修订已锁定'
             };
@@ -874,7 +867,7 @@ export function MultiGenreSynthesisTab({
   };
 
   const renderParagraphTokens = (paragraph: SynthesisParagraph) => {
-    const tokens = tokenizeParagraphForUI(paragraph, citationStyle, cards);
+    const tokens = tokenizeParagraphForUI(paragraph, citationStyle, cards, extraRefs);
 
     return tokens.map((tk, idx) => {
       if (tk.type === 'text') {
@@ -1446,6 +1439,11 @@ export function MultiGenreSynthesisTab({
                         : 'divide-y divide-gray-100'
                     }
                   >
+                    {sec.paragraphs.length === 0 && (
+                      <p className="text-sm leading-7 text-stone-500">
+                        还没有正文。可以在下方写一段评述，或从全景采纳文献对比。
+                      </p>
+                    )}
                     {sec.paragraphs.map((p, paragraphIndex) => {
                       const moveMeta =
                         ACADEMIC_MOVE_META[p.moveType] ||
@@ -2108,7 +2106,7 @@ export function MultiGenreSynthesisTab({
                         {cleanTitle}
                       </h4>
                       <div className="text-[11px] text-[#71717A]">
-                        {target.authors} · {target.year} · 精确引证{' '}
+                        {target.authors} · {target.year} · {resolvedDockedCard?.summaryOnly ? '示例摘要' : '文献定位'}{' '}
                         <span className="font-mono font-medium text-[#18181B]">
                           {pageStr}
                         </span>

@@ -59,13 +59,14 @@ function normalizePageString(rawPage: string): string {
 
 function getShortCitationAuthorYear(
   targetId: string,
-  cards: LiteratureCard[]
+  cards: LiteratureCard[],
+  extraRefs: typeof EXTRA_TRACE_REFS
 ): string | null {
   const card = cards.find((c) => c.id === targetId);
   if (card) {
-    return card.authorsYearShort;
+    return card.authorsYearShort + (card.summaryOnly ? ' · 示例摘要待核' : '');
   }
-  const extra = EXTRA_TRACE_REFS[targetId];
+  const extra = extraRefs[targetId];
   if (extra) {
     return extra.authorsYearShort;
   }
@@ -74,14 +75,16 @@ function getShortCitationAuthorYear(
 
 function getDefaultPagesForRef(
   targetId: string,
-  cards: LiteratureCard[]
+  cards: LiteratureCard[],
+  extraRefs: typeof EXTRA_TRACE_REFS
 ): string | undefined {
   if (primaryPassage(targetId)) return undefined;
   const card = cards.find((c) => c.id === targetId);
+  if (card?.summaryOnly) return undefined;
   if (card?.sourceExcerpt?.page) {
     return normalizePageString(card.sourceExcerpt.page);
   }
-  const extra = EXTRA_TRACE_REFS[targetId];
+  const extra = extraRefs[targetId];
   if (extra?.pages) {
     return normalizePageString(extra.pages);
   }
@@ -276,7 +279,8 @@ function normalizeApaTokens(rawTokens: ProseToken[]): ProseToken[] {
 export function tokenizeParagraphForUI(
   paragraph: SynthesisParagraph,
   citationStyle: SynthesisCitationStyle,
-  cards: LiteratureCard[] = LITERATURE_CARDS
+  cards: LiteratureCard[] = LITERATURE_CARDS,
+  extraRefs = EXTRA_TRACE_REFS
 ): ProseToken[] {
   const cleaned = cleanAcademicProse(paragraph.content);
 
@@ -328,22 +332,25 @@ export function tokenizeParagraphForUI(
       if (evidence) {
         items.push({traceTargetId: id, evidence, pages: evidence.locator,
           label: citationStyle === 'trace' ? evidence.author + ' · ' + evidence.locator
-            : (getShortCitationAuthorYear(id, cards) ?? evidence.author) + ' · ' + evidence.locator});
+            : (getShortCitationAuthorYear(id, cards, extraRefs) ?? evidence.author) + ' · ' + evidence.locator});
         return;
       }
       if (citationStyle === 'trace') {
-        const badge = resolveCitationBadge(id, cards);
+        const badge = resolveCitationBadge(id, cards, extraRefs);
         items.push({
           traceTargetId: id,
           label: badge.label
         });
       } else {
-        const authorYear = getShortCitationAuthorYear(id, cards);
-        if (!authorYear) return;
+        const authorYear = getShortCitationAuthorYear(id, cards, extraRefs);
+        if (!authorYear) {
+          items.push({traceTargetId: id, label: '来源未关联'});
+          return;
+        }
         const pageStr =
           idx === 0 && absorbedPage
             ? absorbedPage
-            : getDefaultPagesForRef(id, cards);
+            : getDefaultPagesForRef(id, cards, extraRefs);
         const label = pageStr ? `${authorYear}: ${pageStr}` : authorYear;
         // Deduplicate within the same parenthetical cluster
         if (!items.some((x) => x.traceTargetId === id)) {
@@ -395,12 +402,15 @@ export function tokenizeParagraphForUI(
       if (citationStyle === 'trace') {
         trailingItems.push({
           traceTargetId: id,
-          label: resolveCitationBadge(id, cards).label
+          label: resolveCitationBadge(id, cards, extraRefs).label
         });
       } else {
-        const ay = getShortCitationAuthorYear(id, cards);
-        if (!ay) return;
-        const pStr = getDefaultPagesForRef(id, cards);
+        const ay = getShortCitationAuthorYear(id, cards, extraRefs);
+        if (!ay) {
+          trailingItems.push({traceTargetId: id, label: '来源未关联'});
+          return;
+        }
+        const pStr = getDefaultPagesForRef(id, cards, extraRefs);
         trailingItems.push({
           traceTargetId: id,
           label: pStr ? `${ay}: ${pStr}` : ay,
@@ -448,9 +458,10 @@ export function renderParagraphAsPlainText(
   paragraph: SynthesisParagraph,
   writingMode: SynthesisWritingMode,
   citationStyle: SynthesisCitationStyle,
-  cards: LiteratureCard[] = LITERATURE_CARDS
+  cards: LiteratureCard[] = LITERATURE_CARDS,
+  extraRefs = EXTRA_TRACE_REFS
 ): string {
-  const tokens = tokenizeParagraphForUI(paragraph, citationStyle, cards);
+  const tokens = tokenizeParagraphForUI(paragraph, citationStyle, cards, extraRefs);
   let body = tokens
     .map((tk) => {
       if (tk.type === 'text') return tk.text || '';
@@ -494,13 +505,14 @@ export function buildPublicationMarkdown(
   coreQuestion: string,
   cards: LiteratureCard[] = LITERATURE_CARDS,
   writingMode: SynthesisWritingMode = 'journal',
-  citationStyle: SynthesisCitationStyle = 'apa'
+  citationStyle: SynthesisCitationStyle = 'apa',
+  extraRefs = EXTRA_TRACE_REFS
 ): string {
   const sectionsText = manuscript.sections
     .map((sec) => {
       const paras = sec.paragraphs
         .map((p) =>
-          renderParagraphAsPlainText(p, writingMode, citationStyle, cards)
+          renderParagraphAsPlainText(p, writingMode, citationStyle, cards, extraRefs)
         )
         .join('\n\n');
       return `## ${sec.heading}\n\n${paras}`;
@@ -509,7 +521,8 @@ export function buildPublicationMarkdown(
 
   const bibList: BibliographyEntry[] = buildBibliographyList(
     manuscript.sections,
-    cards
+    cards,
+    extraRefs
   );
 
   const bibSection =
@@ -670,7 +683,8 @@ export function buildPublicationDocxBlob(
   manuscript: SynthesisManuscript,
   title: string,
   coreQuestion: string,
-  cards: LiteratureCard[] = LITERATURE_CARDS
+  cards: LiteratureCard[] = LITERATURE_CARDS,
+  extraRefs = EXTRA_TRACE_REFS
 ): Blob {
   const bodyParagraphs: string[] = [];
 
@@ -700,7 +714,8 @@ export function buildPublicationDocxBlob(
         p,
         'journal',
         'apa',
-        cards
+        cards,
+        extraRefs
       );
       bodyParagraphs.push(
         makeDocxParagraphXml(cleanProse, {
@@ -713,7 +728,7 @@ export function buildPublicationDocxBlob(
   });
 
   // Verified Bibliography
-  const bibList = buildBibliographyList(manuscript.sections, cards);
+  const bibList = buildBibliographyList(manuscript.sections, cards, extraRefs);
   if (bibList.length > 0) {
     bodyParagraphs.push(
       makeDocxParagraphXml('参考文献', {

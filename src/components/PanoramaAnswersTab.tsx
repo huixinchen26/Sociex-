@@ -107,8 +107,8 @@ export function PanoramaAnswersTab({
     diffTrigger.current?.scrollIntoView({block: 'nearest'});
   };
   const [toolsFor, setToolsFor] = useState<string | null>(null);
-  const featuredCard = cards.find(card => card.id === 'card-rosenblat-2016');
-  const featured = featuredCard && compareCard(featuredCard, cards, rows);
+  const featuredCard = visibleCards.find(card => card.id === 'card-rosenblat-2016');
+  const featured = featuredCard && compareCard(featuredCard, visibleCards, rows);
 
   const [createOpen, setCreateOpen] = useState<boolean>(false);
   const [newAuthors, setNewAuthors] = useState<string>('');
@@ -219,7 +219,7 @@ export function PanoramaAnswersTab({
       </div>}
       {depositedAnswers.map(item => <article className="rc-note" key={item.id}><small>对话笔记 · {item.createdAt}</small><h3>{item.title}</h3><p>{item.answer}</p></article>)}
       {visibleCards.map(card => {
-        const diff = compareCard(card, cards, rows);
+        const diff = compareCard(card, visibleCards, rows);
         const passage = primaryPassage(card.id);
         const stance = stances[card.id] || 'neutral';
         const expanded = openDiff === card.id;
@@ -235,7 +235,7 @@ export function PanoramaAnswersTab({
             <div className="rc-block-actions">
               <button className="rc-state" title="展开文献操作" aria-expanded={details} onClick={() => setToolsFor(details ? null : card.id)}>
                 {card.crossContextWarning || stance === 'tension' ? <TriangleAlert size={11}/> : stance === 'adopted' ? <Check size={11}/> : null}
-                {card.crossContextWarning ? '边界限定' : stance === 'tension' ? '存疑' : stance === 'adopted' ? '已采纳' : '待判断'}
+                {card.summaryOnly ? '示例摘要 · 待核对' : card.crossContextWarning ? '边界限定' : stance === 'tension' ? '存疑' : stance === 'adopted' ? '已采纳' : '待判断'}
               </button>
               <button type="button" className="rc-diff-action" disabled={!diff} title={diff ? '比较两篇文献' : '需要另一篇文献进行对比'} aria-expanded={expanded} aria-controls={'comparison-' + card.id} onClick={e => toggleDiff(card.id, e.currentTarget)}>
                 <Scale size={13}/> Diff 对比

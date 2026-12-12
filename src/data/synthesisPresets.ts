@@ -29,6 +29,18 @@ export interface SynthesisParagraph {
   humanEdited?: boolean;
 }
 
+// Passage anchors resolve to papers in the bibliography, but stay intact in the text.
+export function inlineSourceIds(content: string, diff?: LiteratureDiff) {
+  const matches = content.matchAll(/\[\[cite:([\w-]+)\]\]/g);
+  return [...new Set(Array.from(matches, ([, id]) => citedPassage(diff, id)?.paperId ?? id))];
+}
+
+export function editableParagraphText(paragraph: SynthesisParagraph) {
+  const inline = new Set(inlineSourceIds(paragraph.content, paragraph.diff));
+  const trailing = paragraph.citationIds.filter(id => !inline.has(id));
+  return paragraph.content + trailing.map(id => '[[cite:' + id + ']]').join('');
+}
+
 export interface SynthesisSection {
   id: string;
   heading: string;
@@ -100,7 +112,8 @@ export const ACADEMIC_MOVE_META: Record<
 
 export function resolveCitationBadge(
   traceTargetId: string,
-  cards: LiteratureCard[] = LITERATURE_CARDS
+  cards: LiteratureCard[] = LITERATURE_CARDS,
+  extraRefs = EXTRA_TRACE_REFS
 ): SynthesisCitationBadge {
   const foundCard = cards.find((c) => c.id === traceTargetId);
   if (foundCard) {
@@ -109,14 +122,14 @@ export function resolveCitationBadge(
       label: `${foundCard.authorsYearShort} | ${foundCard.basis.shortLabel}`
     };
   }
-  const extra = EXTRA_TRACE_REFS[traceTargetId];
+  const extra = extraRefs[traceTargetId];
   if (extra) {
     return {
       traceTargetId: extra.id,
       label: `${extra.authorsYearShort} | ${extra.basis.shortLabel}`
     };
   }
-  return { traceTargetId, label: traceTargetId };
+  return { traceTargetId, label: '来源未关联' };
 }
 
 export interface BibliographyEntry {
@@ -152,35 +165,27 @@ export function cleanBibliographyTitle(rawTitle: string): string {
 
 export function buildBibliographyList(
   sections: SynthesisSection[],
-  cards: LiteratureCard[] = LITERATURE_CARDS
+  cards: LiteratureCard[] = LITERATURE_CARDS,
+  extraRefs = EXTRA_TRACE_REFS
 ): BibliographyEntry[] {
   const seen = new Set<string>();
   const orderedIds: string[] = [];
 
-  const citeRegex = /\[\[cite:([a-zA-Z0-9_-]+)\]\]/g;
-  sections.forEach((sec) => {
-    sec.paragraphs.forEach((p) => {
-      let match: RegExpExecArray | null;
-      while ((match = citeRegex.exec(p.content)) !== null) {
-        const id = citedPassage(p.diff, match[1])?.paperId ?? match[1];
-        if (!seen.has(id)) {
-          seen.add(id);
-          orderedIds.push(id);
-        }
+  for (const section of sections) {
+    for (const paragraph of section.paragraphs) {
+      const inline = inlineSourceIds(paragraph.content, paragraph.diff);
+      for (const id of [...inline, ...paragraph.citationIds]) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+        orderedIds.push(id);
       }
-      (p.citationIds || []).forEach((id) => {
-        if (!seen.has(id)) {
-          seen.add(id);
-          orderedIds.push(id);
-        }
-      });
-    });
-  });
+    }
+  }
 
   const validEntries = orderedIds
     .map((id) => {
       const card = cards.find((c) => c.id === id);
-      if (card && isValidVerifiedReference(card)) {
+      if (card && !card.summaryOnly && isValidVerifiedReference(card)) {
         const cleanTitle = cleanBibliographyTitle(card.title);
         return {
           traceTargetId: id,
@@ -188,7 +193,7 @@ export function buildBibliographyList(
           citedPages: `文献主摘录：${card.sourceExcerpt.page}`
         };
       }
-      const extra = EXTRA_TRACE_REFS[id];
+      const extra = extraRefs[id];
       if (extra && isValidVerifiedReference(extra)) {
         const cleanTitle = cleanBibliographyTitle(extra.title);
         return {

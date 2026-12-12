@@ -508,15 +508,15 @@ export function ImmersiveReaderView({
       ...builtinList.map((d) => d.paperId),
       ...uploadedList.map((d) => d.paperId)
     ]);
-    const extraFallbackDocs = extraPapers
-      .filter((ep) => !ep.traceTargetId && !seenIds.has(ep.id))
-      .map((ep) => {
-        seenIds.add(ep.id);
-        const ov =
-          paperOverviews[ep.id] ??
-          resolvePaperOverview(ep.id, cards, extraRefs, extraPapers);
-        return buildFallbackReaderDoc(ep.id, ov);
-      });
+    const candidateIds = new Set([
+      ...extraPapers.map(paper => paper.traceTargetId ?? paper.id),
+      ...cards.map(card => card.id),
+      ...Object.keys(extraRefs)
+    ]);
+    const extraFallbackDocs = [...candidateIds].filter(id => !seenIds.has(id)).map(id => {
+      const ov = paperOverviews[id] ?? resolvePaperOverview(id, cards, extraRefs, extraPapers);
+      return buildFallbackReaderDoc(id, ov);
+    });
     return [...uploadedList, ...builtinList, ...extraFallbackDocs];
   }, [uploadedPdfs, extraPapers, paperOverviews, cards, extraRefs]);
 
@@ -534,6 +534,7 @@ export function ImmersiveReaderView({
     return buildFallbackReaderDoc(activePaperId, overview);
   }, [activePaperId, uploadedPdfs, allAvailablePapers, paperOverviews, cards, extraRefs, extraPapers]);
 
+  const summaryOnly = !BUILTIN_READER_PAPERS[currentDoc.paperId] && !currentDoc.isUploadedPdf;
   const currentOverview: PaperOverviewProfile = useMemo(() => {
     if (paperOverviews[currentDoc.paperId]) {
       return paperOverviews[currentDoc.paperId];
@@ -1629,7 +1630,7 @@ export function ImmersiveReaderView({
                   : 'text-[#57534E] hover:text-[#18181B]'
               }`}
             >
-              PDF 原文精读
+              {summaryOnly ? '摘要页' : 'PDF 原文精读'}
             </button>
           </div>
 
@@ -1711,7 +1712,7 @@ export function ImmersiveReaderView({
           </div>
 
           {/* Page Navigation (PDF mode only) */}
-          {leftModeTab === 'pdf' && (
+          {leftModeTab === 'pdf' && !summaryOnly && (
             <div className="reader-paging hidden sm:flex items-center gap-1 rounded-lg border border-[#E7E3DA] bg-[#FAF9F6] px-1.5 py-1">
               <button
                 type="button"
@@ -1845,6 +1846,11 @@ export function ImmersiveReaderView({
         </button>
       </header>
 
+      {summaryOnly && (
+        <p className="border-b border-stone-200 bg-white px-4 py-2 text-xs text-stone-600" role="status">
+          仅有条目摘要，尚未关联原文。请在引用前核对书目与出处。
+        </p>
+      )}
       {/* Main Split Workspace: Left 65% (Overview Hub OR PDF Canvas) + Right 35% Chat Paper Companion */}
       <div className="reader-panes flex min-h-0 flex-1 overflow-hidden">
         {/* Left 65% Column */}

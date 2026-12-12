@@ -20,7 +20,7 @@ export function useWorkspaceState<T>(scope: string, initial: T) {
 function blankManuscript(typology: ReviewTypology): SynthesisManuscript {
   return {
     typology, lengthTier: 'standard', injectEvidence: true, source: 'preset', generatedAt: '',
-    sections: [{ id: 'introduction', heading: '研究问题与文献对话', subQuestionRef: 'all', paragraphs: [] }]
+    sections: [{ id: 'introduction', heading: '研究问题与文献对话', subQuestionRef: '综述草稿', paragraphs: [] }]
   };
 }
 
@@ -32,14 +32,14 @@ export const emptyDrafts = {
 export function collectionMaterials(collection?: CollectionAlbum) {
   const cards = LITERATURE_CARDS.filter(card => collection?.cardIds.includes(card.id));
   const extras = collection?.extraPapers ?? [];
-  const refs = Object.fromEntries(extras.flatMap(p =>
+  const refs: typeof EXTRA_TRACE_REFS = Object.fromEntries(extras.flatMap(p =>
     p.traceTargetId && EXTRA_TRACE_REFS[p.traceTargetId]
       ? [[p.traceTargetId, EXTRA_TRACE_REFS[p.traceTargetId]]] : []));
   // The sample collection contains summaries only. Never promote them to quotations.
   for (const paper of extras) {
     if (paper.traceTargetId) continue;
     const card: LiteratureCard = {
-      id: paper.id, citationIndex: cards.length + 1, title: paper.title,
+      id: paper.id, summaryOnly: true, citationIndex: cards.length + 1, title: paper.title,
       authors: paper.authorsYearShort.split(',')[0], authorsYearShort: paper.authorsYearShort,
       journal: paper.journal, year: paper.year, pages: '待核对',
       explanationPath: 'path-org', subQuestions: [], oneLineAnswer: paper.oneLineSummary,

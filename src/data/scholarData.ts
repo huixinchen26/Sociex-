@@ -58,6 +58,7 @@ export interface WikiEntry {
 }
 
 export interface LiteratureCard {
+  summaryOnly?: boolean;
   id: string;
   citationIndex: number;
   title: string;
