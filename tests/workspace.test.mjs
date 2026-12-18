@@ -69,3 +69,31 @@ test('Matrix and panorama keep passage anchors through edit, bibliography and ex
     assert.ok(doc.includes(e.url) && doc.includes(e.locator));
   }
 });
+
+import { initialView, tableGroups, tableCSV, values } from '../src/data/comparisonTable.ts';
+
+test('Table groups, sorts and searches only the cards in scope', () => {
+  const sorted = { ...initialView, group: 'path', sort: '年份从新到早' };
+  const groups = tableGroups(LITERATURE_CARDS, sorted, '');
+  assert.equal(groups.length, 3);
+  assert.deepEqual(groups[0][1].map(c => values(c).year), ['2025', '2019']);
+  const filtered = tableGroups(LITERATURE_CARDS, {...sorted, only: [LITERATURE_CARDS[2].id]}, '孙萍');
+  assert.deepEqual(filtered[0][1], [LITERATURE_CARDS[2]]);
+  assert.deepEqual(tableGroups(materials('grassroots-gov').cards, sorted, '孙萍'), []);
+  assert.equal(values(LITERATURE_CARDS[0]).year, '2016');
+});
+
+test('A hand-picked pair keeps both identities and exports only the requested columns', () => {
+  const pair = [LITERATURE_CARDS[1], LITERATURE_CARDS[2]];
+  const diff = compareCard(pair[0], pair, TENSION_MATRIX);
+  assert.deepEqual([diff.left.id, diff.right.id].sort(),pair.map(c=>c.id).sort());
+  const csv = tableCSV(pair, {...initialView, columns: ['claim'], group:'path'});
+  assert.match(csv, /解释路径/);
+  assert.doesNotMatch(csv, /论证过程|Rosenblat/);
+  assert.match(csv, /待核对/);
+  assert.match(csv, /孙萍/);
+  const custom = {...pair[0], id:'custom', title:'=5+6'};
+  assert.match(values(custom).argument, /待补充/);
+  assert.equal(values({...custom, argumentSummary:'个人笔记'}).argument, '个人笔记');
+  assert.match(tableCSV([custom], initialView), /'=5\+6/);
+});

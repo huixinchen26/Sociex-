@@ -3248,8 +3248,8 @@ export default function App() {
             {/* Minimalist Top Bar: Free Exploration Selector Strip OR Topic Header (hidden in Fullscreen Focus Mode) */}
             {!isFullscreen && (
               <header
-                className={`shrink-0 border-b border-[#E5E7EB]/80 bg-white px-6 ${
-                  isFreeChat ? 'py-2.5' : 'flex h-12 items-center justify-between gap-4'
+                className={`shrink-0 border-b border-[#E5E7EB]/80 bg-white px-3 sm:px-6 ${
+                  isFreeChat ? 'py-2.5' : 'flex min-h-12 items-center justify-between gap-2 sm:gap-4'
                 }`}
               >
                 {isFreeChat ? (
@@ -3476,7 +3476,7 @@ export default function App() {
                   </div>
                 ) : (
                   <>
-                    <div className="flex min-w-0 items-center gap-2 text-xs">
+                    <div className="hidden min-w-0 items-center gap-2 text-xs sm:flex">
                       <span className="truncate font-semibold text-[#111827]">
                         {activeTopicMeta.title}
                       </span>
@@ -3606,7 +3606,7 @@ export default function App() {
               {/* Left / Centered Conversation Column (hidden in Fullscreen Focus Mode) */}
               <section
                 className={`${
-                  isFullscreen
+                  isFullscreen || (isCanvasOpen && workspaceView === 'panorama')
                     ? 'hidden'
                     : isCanvasOpen
                       ? 'hidden lg:flex lg:w-[37%] lg:border-r lg:border-[#ededed]'
@@ -4157,7 +4157,7 @@ export default function App() {
                         )}
                       </div>
                       <div className="rc-layout-options">
-                        <button onClick={() => {setCanvasMode(isFullscreen ? 'split' : 'fullscreen'); setBoundaryOpen(false);}}>{isFullscreen ? '返回分屏' : '展开全屏'}</button>
+                        <button onClick={() => {setCanvasMode(isFullscreen ? 'split' : 'fullscreen'); setBoundaryOpen(false);}}>{isFullscreen ? '退出全屏' : '展开全屏'}</button>
                         <button onClick={() => {setCanvasMode('closed'); setBoundaryOpen(false);}}>收起研究画布</button>
                       </div>
                     </div>
@@ -4165,6 +4165,8 @@ export default function App() {
                   <div key={draftScope} className="contents">
                     <CanvasPage current={workspaceView} view="panorama">
                       <PanoramaAnswersTab
+                        key={activeSubQuestion}
+                        coreQuestion={coreQuestion}
                         rows={tensionRows}
                         adoptedIds={adoptedDiffIds}
                         onAdopt={adoptDiff}
@@ -4270,7 +4272,7 @@ export default function App() {
             </div>
 
             {/* Floating Mini-Agent Capsule (100% Fullscreen Focus Mode Only) */}
-            {isFullscreen && (
+            {isFullscreen && workspaceView !== 'panorama' && (
               <div className="pointer-events-none fixed bottom-5 left-1/2 z-40 flex w-full max-w-[580px] -translate-x-1/2 flex-col items-center px-4">
                 {miniAgentOpen ? (
                   <div className="pointer-events-auto w-full overflow-hidden rounded-2xl border border-zinc-700/90 bg-[#18181B] text-[#FAF9F6] shadow-2xl">
@@ -4282,9 +4284,7 @@ export default function App() {
                         </span>
                         <span className="text-[11px] text-zinc-400">
                           · 当前：
-                          {workspaceView === 'panorama'
-                            ? '问题全景'
-                            : workspaceView === 'graph'
+                          {workspaceView === 'graph'
                               ? '概念图谱'
                               : workspaceView === 'matrix'
                                 ? '张力矩阵'
