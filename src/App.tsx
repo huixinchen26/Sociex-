@@ -1,3 +1,4 @@
+import { useReadingShelf, AgentReading, ChatPrompts, ChatQuestion, comparisonFigure, interpretPrompt, type ChatFigure } from './components/AgentReading';
 import { comparisonRows, collectionMaterials, emptyDrafts, useWorkspaceState } from './data/workspace';
 import { Reveal } from './components/LiteratureDiffBlock';
 import type { LiteratureDiff } from './data/literatureDiff';
@@ -372,6 +373,40 @@ export default function App() {
   );
 
   const messages = activeThread?.messages ?? [];
+
+  // Keep chat figures and node selections local to the conversation.
+  const chatCards = isFreeChat && !mountedCollection ? libraryCards : cards;
+  const [figures, setFigures] = useState<Record<string, ChatFigure>>({});
+  const feedRef = useRef<HTMLDivElement>(null);
+  const starterOptions = isFreeChat ? FREE_CHAT_STARTERS : sampleTopic ? COLD_START_STARTERS : [];
+  const firstComparison = useMemo(() => sampleTopic
+    ? comparisonFigure(chatCards.filter(c => ['card-chen-2020','card-rosenblat-2016'].includes(c.id)))
+    : undefined, [sampleTopic,chatCards]);
+  const figureFor = (id:string) => figures[activeThread.id + ':' + id] ??
+    (id === 'msg-2' && activeThread.id === 'thread-boundary' ? firstComparison : undefined);
+  const shelf = useReadingShelf(activeThread.id + ':' + draftScope);
+  const latestFigure = figureFor(messages.at(-1)?.id ?? '');
+  const currentFigure = latestFigure?.paperIds.every(id=>chatCards.some(c=>c.id===id)) ? latestFigure : undefined;
+  const setFigure = (id:string, figure:ChatFigure) => {
+    const key = activeThread.id + ':' + id;
+    setFigures(prev => ({...prev, [key]:figure}));
+  };
+  const fillPrompt = (text:string) => {
+    setMentionQuery(null);
+    setPromptInput(text);
+    requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      el?.focus();
+      el?.setSelectionRange(text.length,text.length);
+    });
+  };
+  useLayoutEffect(() => {
+    const feed = feedRef.current;
+    if (!feed) return;
+    const last = feed.querySelector<HTMLElement>('[data-chat-latest]');
+    feed.scrollTop = last ? last.getBoundingClientRect().top - feed.getBoundingClientRect().top + feed.scrollTop - 8 : 0;
+  }, [activeThread.id, messages.length, activeView]);
+
 
   const mentionOptions: MentionOption[] = useMemo(() => {
     const lenses: MentionOption[] = AGENT_LENSES.map((l) => ({
@@ -2227,6 +2262,28 @@ export default function App() {
       minute: '2-digit'
     });
 
+    const starter = starterOptions.find(s => s.userPrompt === trimmed);
+    if (starter) {
+      handleRunColdStartStarter(starter);
+      setPromptInput('');
+      setMentionQuery(null);
+      return;
+    }
+    const visual = interpretPrompt(trimmed, chatCards, currentFigure);
+    if (visual) {
+      const id = 'read-' + crypto.randomUUID();
+      const point = visual.points[visual.node];
+      const detail = visual.detail === 'limit' ? point.limit : visual.detail === 'evidence' ? point.evidence : '';
+      setFigure(id, visual);
+      appendMessagesToActiveThread([
+        {id:id+'-q', role:'user', timestamp:nowLabel, content:trimmed},
+        {id, role:'agent', timestamp:nowLabel, content:[visual.title, point.heading, point.explanation, detail, point.href].filter(Boolean).join('\n')}
+      ], visual.title.slice(0,18));
+      setPromptInput('');
+      setMentionQuery(null);
+      return;
+    }
+
     const revisedConcepts = wikiEntries.filter((w) => w.humanEdited);
     const revisedTensionRows = tensionRows.filter((r) => r.humanEdited);
     const revisedCards = cards.filter((c) => c.humanEdited);
@@ -3686,7 +3743,7 @@ export default function App() {
             <div className="flex min-h-0 flex-1 overflow-hidden">
               {/* Left / Centered Conversation Column (hidden in Fullscreen Focus Mode) */}
               <section
-                className={`${
+                className={`sx-chat ${
                   isFullscreen
                     ? 'hidden'
                     : isCanvasOpen
@@ -3695,7 +3752,7 @@ export default function App() {
                 } min-h-0 flex-col bg-white transition-all duration-200`}
               >
                 {/* Breathable Scrollable Conversation Feed */}
-                <div className="workbench-scroll min-h-0 flex-1 overflow-y-auto px-6 py-8">
+                <div ref={feedRef} aria-label="Agent 对话" className="sx-feed workbench-scroll min-h-0 flex-1 overflow-y-auto">
                   <div className="mx-auto max-w-[760px] space-y-6">
                     {messages.length === 0 ? (
                       <div className="py-10 space-y-8">
@@ -3714,40 +3771,9 @@ export default function App() {
                           </p>
                         </div>
 
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                          {(isFreeChat
-                            ? FREE_CHAT_STARTERS
-                            : sampleTopic ? COLD_START_STARTERS : []
-                          ).map((starter) => (
-                            <button
-                              key={starter.id}
-                              type="button"
-                              onClick={() => handleRunColdStartStarter(starter)}
-                              className="flex flex-col items-start rounded-xl border border-[#E5E7EB] bg-white p-4 text-left transition-colors hover:border-[#D1D5DB] hover:bg-[#F9FAFB]"
-                            >
-                              <div className="mb-2.5 text-[#4F46E5]">
-                                {starter.iconType === 'compass' && (
-                                  <Compass className="h-4 w-4" />
-                                )}
-                                {starter.iconType === 'scale' && (
-                                  <Scale className="h-4 w-4" />
-                                )}
-                                {starter.iconType === 'pen' && (
-                                  <PenLine className="h-4 w-4" />
-                                )}
-                              </div>
-                              <div className="text-xs font-semibold text-[#111827]">
-                                {starter.title}
-                              </div>
-                              <p className="mt-1 text-[11.5px] leading-relaxed text-[#6B7280]">
-                                {starter.description}
-                              </p>
-                            </button>
-                          ))}
-                        </div>
                       </div>
                     ) : (
-                      messages.map((msg) => {
+                      messages.map((msg, index) => {
                         if (msg.isSyncNotice) {
                           return (
                             <div
@@ -3764,16 +3790,21 @@ export default function App() {
 
                         if (msg.role === 'user') {
                           return (
-                            <div key={msg.id} className="flex justify-end">
-                              <div className="max-w-[82%] rounded-2xl bg-[#F3F4F6] px-4 py-3 text-[13.5px] leading-relaxed text-[#111827]">
-                                {msg.content}
-                              </div>
+                            <div key={msg.id} data-chat-latest={index===messages.length-2 ? '' : undefined}>
+                              <ChatQuestion question={msg.content} fill={fillPrompt}/>
                             </div>
                           );
                         }
 
+                        const visual = figureFor(msg.id);
                         return (
                           <div key={msg.id} className="space-y-3">
+                            {visual && <AgentReading
+                              key={activeThread.id+':'+msg.id} figure={visual}
+                              change={next=>setFigure(msg.id,next)}
+                              shelf={shelf} cards={chatCards} fill={fillPrompt}
+                            />}
+                            {(!visual || msg.steps) && <>
                             {msg.steps && msg.steps.length > 0 && (
                               <div className="space-y-1.5">
                                 {msg.steps.map((step) => {
@@ -3819,8 +3850,9 @@ export default function App() {
                               <p>{msg.content}</p>
                             </div>
 
+                            </>}
                             {/* Clean Artifact Links to Reveal Split Canvas */}
-                            <div className="flex flex-wrap items-center gap-4 pt-1 text-xs">
+                            {(!visual || msg.depositable) && <div className="flex flex-wrap items-center gap-4 pt-1 text-xs">
                               {msg.depositable && (
                                 <button
                                   type="button"
@@ -3858,7 +3890,7 @@ export default function App() {
                               >
                                 长篇综述 →
                               </button>
-                            </div>
+                            </div>}
                           </div>
                         );
                       })
@@ -3867,8 +3899,17 @@ export default function App() {
                 </div>
 
                 {/* Minimalist Input Composer with @ Mention Popover */}
-                <div className="shrink-0 bg-white px-6 pb-6 pt-2">
+                <div className="sx-compose shrink-0 bg-white">
                   <div className="relative mx-auto max-w-[760px]">
+                    <ChatPrompts key={activeThread.id} cards={chatCards} current={currentFigure}
+                      fill={fillPrompt} starters={starterOptions} shelf={shelf} reopen={visual=>{
+                        const id='read-'+crypto.randomUUID();
+                        setFigure(id,visual);
+                        appendMessagesToActiveThread([
+                          {id:id+'-q',role:'user',timestamp:'刚刚',content:'重新查看「'+visual.points[visual.node].label+'」'},
+                          {id,role:'agent',timestamp:'刚刚',content:visual.title}
+                        ]);
+                      }}/>
                     {/* @ Mention Dropdown */}
                     {mentionQuery !== null && filteredMentions.length > 0 && (
                       <div className="absolute bottom-full left-0 z-40 mb-2 w-80 overflow-hidden rounded-xl border border-[#E5E7EB] bg-white shadow-lg">
@@ -3908,10 +3949,12 @@ export default function App() {
                     <div className="rounded-2xl border border-[#E5E7EB] bg-white px-4 py-3 shadow-xs transition-colors focus-within:border-[#4F46E5]">
                       <textarea
                         ref={textareaRef}
+                        aria-label="向 Sociex 提问"
                         rows={2}
                         value={promptInput}
                         onChange={handlePromptChange}
                         onKeyDown={(e) => {
+                          if (e.nativeEvent.isComposing) return;
                           if (
                             mentionQuery !== null &&
                             filteredMentions.length > 0
@@ -3951,13 +3994,13 @@ export default function App() {
                             handleSendCustomPrompt();
                           }
                         }}
-                        placeholder="围绕当前研究课题提问，输入 @ 引用文献、概念或分析视角（Shift+Enter 换行）..."
+                        placeholder={currentFigure ? '围绕“' + currentFigure.points[currentFigure.node].label + '”追问，或输入 @ 引用文献…' : '提一个研究问题，或输入 @ 引用文献…'}
                         className="w-full resize-none bg-transparent text-[13px] leading-relaxed text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none"
                       />
 
                       <div className="mt-2 flex items-center justify-between gap-2">
                         <span className="text-[11px] text-[#9CA3AF]">
-                          输入 @ 引用文献或概念 · 当前线程上下文独立
+                          @ 引用文献或概念 · 原型演示
                         </span>
                         <button
                           type="button"
