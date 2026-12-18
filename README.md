@@ -99,7 +99,7 @@ npm run build
 | 本地完整服务 / Serve UI and API | `npm run build` → `NODE_ENV=production SOCIEX_HOST=127.0.0.1 npm start` |
 | Pages 子路径 / Static build for `/Sociex-/` | `npm run build -- --base=/Sociex-/` |
 
-文档在 [gh-pages/docs](https://github.com/huixinchen26/Sociex-/tree/gh-pages/docs) 独立维护，提交到该分支后自动发布。重新部署工作台时，请保留该目录和 `.nojekyll`。 / [Editing guide](https://github.com/huixinchen26/Sociex-/blob/gh-pages/docs/README.md) · Preserve `docs/` and `.nojekyll` when publishing the app.
+使用指南随产品构建。Vite 从界面源码提取按钮、入口、默认视图和比较列，生成 `dist/docs/`。运行 `npm run test:guide` 测试同步，构建后用 `node scripts/verify-guide.mjs dist` 检查版本和正文。将完整 `dist/` 内容发布到 `gh-pages`。请修改 [指南源文件](guide/pages)，不要手改发布产物。/ [Editing and release guide](guide/README.md) · Publish the whole build, including docs and the product manifest.
 
 ## Architecture
 

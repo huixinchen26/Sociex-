@@ -1,0 +1,29 @@
+[
+  ["开始使用", [
+    ["overview", "概览", "book"],
+    ["quickstart", "快速入门", "bolt"],
+    ["workspace", "认识工作台", "layout"]
+  ]],
+  ["文献与阅读", [
+    ["library", "文献库与回答卡", "library"],
+    ["reader", "PDF 精读与批注", "file"],
+    ["agent", "向 Agent 提问", "chat"]
+  ]],
+  ["比较与分析", [
+    ["compare", "文献对比（Diff）", "compare"],
+    ["matrix", "张力矩阵", "grid"],
+    ["graph", "观点图谱", "graph"],
+    ["evidence", "核对原文与证据", "search"]
+  ]],
+  ["写作与导出", [
+    ["writing", "综述写作与引文", "pen"],
+    ["export", "导出研究成果", "download"]
+  ]],
+  ["研究实践", [
+    ["review", "从研究问题到综述段落", "layers"],
+    ["concepts", "比较同一概念的不同用法", "link"]
+  ]],
+  ["帮助", [
+    ["faq", "常见问题", "help"]
+  ]]
+]

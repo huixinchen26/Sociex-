@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Sociex 社会科学研究工作台使用指南。从文献精读、跨文献比较到引文核验与综述写作。">
+  <meta name="theme-color" content="#4f46e5">
+  <title>Sociex 使用指南</title>
+  <link rel="icon" href="./logo.svg">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./vendor/marked.umd.js" defer></script>
+  <script src="./app.js?v=2" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">跳至正文</a>
+  <header class="top"><div class="bar">
+    <button id="menu" aria-label="展开导航" aria-expanded="false" aria-controls="side" data-icon="menu"></button>
+    <a class="brand" href="#overview"><img alt="" src="./logo.svg" width="28" height="28">Sociex</a>
+    <nav class="tabs" aria-label="主导航">
+      <a href="#overview">使用指南</a><a href="#review">研究实践</a><a href="#faq">帮助</a>
+    </nav>
+    <button id="search" aria-label="搜索文档" aria-haspopup="dialog"><i data-icon="search"></i><span>搜索文档</span><kbd>⌘ K</kbd></button>
+    <button id="theme" aria-label="切换主题"></button>
+    <a href="../" class="open" target="_blank" rel="noopener">打开 Sociex <i data-icon="out"></i></a>
+  </div></header>
+  <div id="shade" hidden></div>
+  <div class="layout">
+    <nav id="side" aria-label="文档章节"></nav>
+    <main id="main" tabindex="-1">
+      <div id="crumb"></div>
+      <article><p>正在打开使用指南…</p><noscript>请启用 JavaScript，或<a href="https://github.com/huixinchen26/Sociex-/tree/gh-pages/docs/pages">直接阅读 Markdown 文档</a>。</noscript></article>
+      <nav id="pager" aria-label="翻页"></nav>
+      <footer>Sociex 文档 <a href="https://github.com/huixinchen26/Sociex-">GitHub ↗</a></footer>
+    </main>
+    <aside><nav aria-label="本页目录" id="toc"></nav><div id="tools"></div></aside>
+  </div>
+  <dialog id="finder" aria-label="搜索文档">
+    <div class="input"><i data-icon="search"></i><input type="search" placeholder="搜索标题、正文或操作…" aria-label="搜索关键词" autocomplete="off" aria-controls="results" role="combobox" aria-expanded="true" aria-autocomplete="list"><button id="exit" aria-label="关闭搜索">Esc</button></div>
+    <div id="results" role="listbox" aria-label="搜索结果"></div>
+    <div class="instructions">↑ ↓ 选择　 ↵ 打开　 Esc 关闭</div>
+  </dialog>
+  <div id="notice" role="status"></div>
+  <template id="demo">
+    <section class="demo" aria-label="文献对比交互示例">
+      <div class="demohead"><strong><i data-icon="compare"></i>文献对比示例</strong>
+        <div class="switch" role="group" aria-label="切换示例内容">
+          <button aria-pressed="true">论点</button><button aria-pressed="false">依据</button><button aria-pressed="false">解释</button>
+        </div>
+      </div>
+      <div class="samples" aria-live="polite">
+        <div class="pair">
+          <div><b>Rosenblat &amp; Stark <small>2016</small></b><p>司机在接单前看不到目的地和车费，必须在收益未知时作决定。</p><span>接单信息</span></div>
+          <div><b>陈龙 <small>2020</small></b><p>平台系统承担大部分日常管理，站点仍负责晨会考勤和高峰调单。</p><span>组织分工</span></div>
+        </div>
+        <div class="pair" hidden>
+          <div><b>期刊原文 <small>p. 3762</small></b><p lang="en">“drivers are not shown destination or fare information before they accept a ride”</p><a target="_blank" rel="noopener" href="https://ijoc.org/index.php/ijoc/article/download/4892/1739#page=5">打开论文 ↗</a></div>
+          <div><b>中文转载 <small>团队骑手段</small></b><p>“管理逐步局限在晨会考勤和高峰期人工调单上”</p><a target="_blank" rel="noopener" href="https://sociologyol.ruc.edu.cn/shxyj/fzshx/wlshx/883c6fafe2e74b0b9868fd3b6f1dbfae.htm">打开原文 ↗</a></div>
+        </div>
+        <div class="pair single" hidden><div><b>研究者的比较解释</b><p>两项研究分别解释了平台怎样分配信息、怎样组织调度。这两种机制可以同时存在。仅凭这两段材料，还无法判断哪一组劳动者更自主。</p><a href="#review">查看完整案例 →</a></div></div>
+      </div>
+    </section>
+  </template>
+</body>
+</html>
