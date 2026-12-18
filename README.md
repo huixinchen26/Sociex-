@@ -2,7 +2,7 @@
 
 **社科版 Codex · A research workbench for social science literature reviews**
 
-[在线演示 / Live demo](https://huixinchen26.github.io/Sociex-/) · [中文](#中文) · [English](#english) · [本地运行 / Quick start](#quick-start)
+[在线演示 / Live demo](https://huixinchen26.github.io/Sociex-/) · [使用指南 / Docs](https://huixinchen26.github.io/Sociex-/docs/) · [中文](#中文) · [English](#english) · [本地运行 / Quick start](#quick-start)
 
 ## 中文
 
@@ -94,6 +94,8 @@ npm run build
 | 本地静态预览 / Preview `dist/` | `npm run build` → `npm run preview` |
 | 本地完整服务 / Serve UI and API | `npm run build` → `NODE_ENV=production SOCIEX_HOST=127.0.0.1 npm start` |
 | Pages 子路径 / Static build for `/Sociex-/` | `npm run build -- --base=/Sociex-/` |
+
+文档在 [gh-pages/docs](https://github.com/huixinchen26/Sociex-/tree/gh-pages/docs) 独立维护，提交到该分支后自动发布。重新部署工作台时，请保留该目录和 `.nojekyll`。 / [Editing guide](https://github.com/huixinchen26/Sociex-/blob/gh-pages/docs/README.md) · Preserve `docs/` and `.nojekyll` when publishing the app.
 
 ## Architecture
 
