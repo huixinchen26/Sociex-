@@ -1,7 +1,7 @@
 // Run with node --import tsx --test tests/workspace.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { collectionMaterials, emptyDrafts } from '../src/data/workspace.ts';
+import { comparisonRows, collectionMaterials, emptyDrafts } from '../src/data/workspace.ts';
 import { COLLECTIONS_DATA, EXTRA_TRACE_REFS, LITERATURE_CARDS, TENSION_MATRIX } from '../src/data/scholarData.ts';
 import { compareCard, compareMatrixRow } from '../src/data/literatureDiff.ts';
 import { buildBibliographyList, editableParagraphText, inlineSourceIds } from '../src/data/synthesisPresets.ts';
@@ -96,4 +96,19 @@ test('A hand-picked pair keeps both identities and exports only the requested co
   assert.match(values(custom).argument, /待补充/);
   assert.equal(values({...custom, argumentSummary:'个人笔记'}).argument, '个人笔记');
   assert.match(tableCSV([custom], initialView), /'=5\+6/);
+});
+
+test('The comparison table uses collection membership and canonical reference IDs', () => {
+  const [labor, gov, shared, methods] = COLLECTIONS_DATA;
+  const source = LITERATURE_CARDS.map(c => ({...c, argumentSummary:'笔记'}));
+  const rows = c => comparisonRows(c, source, EXTRA_TRACE_REFS);
+  assert.equal(rows(labor).length, 5);
+  assert.equal(rows(labor)[0].argumentSummary, '笔记');
+  assert.deepEqual(rows(gov).map(c=>c.id), ['extra-gov-1','extra-gov-2']);
+  assert.deepEqual(rows(shared).map(c=>c.id), [...shared.cardIds, burawoy,'extra-wood-2019']);
+  assert.deepEqual(rows(methods).map(c=>c.id), methods.cardIds);
+  assert.ok(rows(gov).every(c=>c.summaryOnly && c.sourceExcerpt.quote === '暂无原文'));
+  assert.equal(rows(labor).at(-1).id, burawoy);
+  assert.deepEqual(rows({...labor,cardIds:[],extraPapers:[]}), []);
+  assert.equal(rows(labor).length, 5);
 });

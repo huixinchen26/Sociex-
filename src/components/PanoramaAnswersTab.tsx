@@ -1,10 +1,13 @@
 import { EvidenceArea, PassageButton } from './PassageEvidence';
 import { primaryPassage } from '../data/passageEvidence';
 import { compareCard, type LiteratureDiff } from '../data/literatureDiff';
-import { DiffPanel } from './LiteratureDiffBlock';
+import { DiffPanel, Reveal } from './LiteratureDiffBlock';
 import type { TensionRow } from '../data/scholarData';
 import { useRef, useState, Fragment, useEffect, type ReactNode } from 'react';
 import {
+  ArrowRight,
+  Scale,
+  TriangleAlert,
   Check,
   Columns2,
   Columns3,
@@ -64,6 +67,9 @@ export interface DepositedAnswerCard {
 }
 
 interface PanoramaAnswersTabProps {
+  onOpenComparison?: () => void;
+  onRead?: (id: string) => void;
+  graphIds?: Set<string>;
   coreQuestion: string;
   onViewDraft: (diffId: string, origin: HTMLButtonElement) => void;
   rows: TensionRow[];
@@ -106,6 +112,9 @@ type EditableCardField = 'argument' | 'oneLineAnswer' | 'field' | 'method' | 'wa
 
 export function PanoramaAnswersTab({
   coreQuestion,
+  onOpenComparison,
+  onRead,
+  graphIds,
   rows,
   adoptedIds,
   onAdopt,
@@ -394,7 +403,77 @@ export function PanoramaAnswersTab({
       </button>
     );
   }
-  return (
+  function renderTools(card: LiteratureCard) {
+    const editing = editingTarget?.cardId === card.id;
+    const stance = stances[card.id] || 'neutral';
+    return (
+      <div className="rc-tools">
+        <strong>{card.title}</strong>
+        <div>
+          <button onClick={() => onOpenTrace(card.id)}>
+            摘录与批注 ({(notesByCard[card.id] || []).length})
+          </button>
+          {onRead && <button onClick={() => onRead(card.id)}>PDF 精读</button>}
+          {(!graphIds || graphIds.has(card.graphNodeId)) && (
+            <button onClick={() => onLocateInGraph(card.graphNodeId)}>在图谱中定位</button>
+          )}
+          <select
+            aria-label="文献立场"
+            value={stance}
+            onChange={(e) => onSetStance(card.id, e.target.value as CardStance)}
+          >
+            <option value="neutral">待判断</option>
+            <option value="adopted">已采纳</option>
+            <option value="tension">存疑</option>
+          </select>
+          <select
+            aria-label="切换解释路径分组"
+            value={card.explanationPath}
+            onChange={(e) => onMoveCardPath(card.id, e.target.value as ExplanationPathId)}
+          >
+            {EXPLANATION_PATHS.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.title}
+              </option>
+            ))}
+          </select>
+          {(
+            [
+              ['oneLineAnswer', '论断', card.oneLineAnswer],
+              [
+                'argument',
+                '论证过程',
+                values(card).argument === '待补充论证过程' ? '' : values(card).argument,
+              ],
+              ['field', '场域', card.basis.field],
+              ['method', '方法', card.basis.method],
+              ['warning', '边界', card.crossContextWarning || ''],
+            ] as const
+          ).map(([field, label, value]) => (
+            <button key={field} onClick={() => startInlineEdit(card.id, field, value)}>
+              <Pencil size={11} /> {label}
+            </button>
+          ))}
+          <button onClick={() => onDeleteCard(card.id)}>
+            {onOpenComparison ? '移除回答卡' : '从合集中移除'}
+          </button>
+        </div>
+        {editing && (
+          <div>
+            <textarea
+              aria-label="修订文献"
+              autoFocus
+              value={editDraft}
+              onChange={(e) => setEditDraft(e.target.value)}
+            />
+            <button onClick={() => commitInlineEdit(card)}>保存</button>
+            <button onClick={() => setEditingTarget(null)}>取消</button>
+          </div>
+        )}
+      </div>
+    );
+  }
+  const table = !onOpenComparison && (
     <div className="ct-page">
       <div className="ct-heading">
         <h2>文献对比表</h2>
@@ -700,76 +779,7 @@ export function PanoramaAnswersTab({
                         </tr>
                         {details && (
                           <tr>
-                            <td colSpan={view.columns.length + 1}>
-                              <div className="rc-tools">
-                                <strong>{card.title}</strong>
-                                <div>
-                                  <button onClick={() => onOpenTrace(card.id)}>
-                                    摘录与批注 ({(notesByCard[card.id] || []).length})
-                                  </button>
-                                  <button onClick={() => onLocateInGraph(card.graphNodeId)}>
-                                    在图谱中定位
-                                  </button>
-                                  <select
-                                    aria-label="文献立场"
-                                    value={stance}
-                                    onChange={(e) => onSetStance(card.id, e.target.value as CardStance)}
-                                  >
-                                    <option value="neutral">待判断</option>
-                                    <option value="adopted">已采纳</option>
-                                    <option value="tension">存疑</option>
-                                  </select>
-                                  <select
-                                    aria-label="切换解释路径分组"
-                                    value={card.explanationPath}
-                                    onChange={(e) =>
-                                      onMoveCardPath(card.id, e.target.value as ExplanationPathId)
-                                    }
-                                  >
-                                    {EXPLANATION_PATHS.map((g) => (
-                                      <option key={g.id} value={g.id}>
-                                        {g.title}
-                                      </option>
-                                    ))}
-                                  </select>
-                                  {(
-                                    [
-                                      ['oneLineAnswer', '论断', card.oneLineAnswer],
-                                      [
-                                        'argument',
-                                        '论证过程',
-                                        values(card).argument === '待补充论证过程'
-                                          ? ''
-                                          : values(card).argument,
-                                      ],
-                                      ['field', '场域', card.basis.field],
-                                      ['method', '方法', card.basis.method],
-                                      ['warning', '边界', card.crossContextWarning || ''],
-                                    ] as const
-                                  ).map(([field, label, value]) => (
-                                    <button
-                                      key={field}
-                                      onClick={() => startInlineEdit(card.id, field, value)}
-                                    >
-                                      <Pencil size={11} /> {label}
-                                    </button>
-                                  ))}
-                                  <button onClick={() => onDeleteCard(card.id)}>移除文献</button>
-                                </div>
-                                {editing && (
-                                  <div>
-                                    <textarea
-                                      aria-label="修订文献"
-                                      autoFocus
-                                      value={editDraft}
-                                      onChange={(e) => setEditDraft(e.target.value)}
-                                    />
-                                    <button onClick={() => commitInlineEdit(card)}>保存</button>
-                                    <button onClick={() => setEditingTarget(null)}>取消</button>
-                                  </div>
-                                )}
-                              </div>
-                            </td>
+                            <td colSpan={view.columns.length + 1}>{renderTools(card)}</td>
                           </tr>
                         )}
                       </Fragment>
@@ -783,26 +793,187 @@ export function PanoramaAnswersTab({
               {visibleCards.length ? (
                 <button onClick={clearFilters}>没有匹配的文献，清除筛选</button>
               ) : (
-                '当前子问题还没有文献。可新增文献，或在「问题边界」切换子问题。'
+                '这个合集还没有可比较的文献。点击「新增文献」添加第一篇。'
               )}
             </div>
           )}
         </div>
       </EvidenceArea>
       <div className="ct-end">
-        论证过程为示例整理，待核对内容请回查原文。
+        预置论证为示例整理，待核对内容请回查原文。
         <span>
           {shown.length} / {visibleCards.length} 篇
         </span>
       </div>
-      {depositedAnswers.map((item) => (
-        <article className="rc-note" key={item.id}>
-          <small>对话笔记 · {item.createdAt}</small>
-          <h3>{item.title}</h3>
-          <p>{item.answer}</p>
-        </article>
-      ))}
-
+    </div>
+  );
+  const example = featured && partner && compareCard(featured, [featured, partner], rows);
+  return (
+    <>
+      {onOpenComparison ? (
+        <div className="rc-list">
+          <div className="rc-intro">
+            <div>
+              <h2>文献全景</h2>
+              <p>
+                {activeSubMeta?.label} <span>·</span> {visibleCards.length} 篇文献
+              </p>
+            </div>
+            <button className="rc-quiet text-indigo-600 shrink-0" onClick={onOpenComparison}>
+              <Columns3 size={15} />
+              文献对比表
+            </button>
+          </div>
+          <button className="rc-quiet mt-3" onClick={() => setCreateOpen(true)}>
+            <Plus size={14} /> 新增文献
+          </button>
+          {example?.localized && (
+            <div className="rc-feature">
+              <button
+                type="button"
+                className="rc-feature-trigger"
+                aria-expanded={openDiff === 'example'}
+                aria-controls="example-comparison"
+                onClick={(e) => toggleDiff('example', e.currentTarget)}
+              >
+                <Columns2 size={18} />
+                <span>查看中西方机制 Diff 对比</span>
+                <ArrowRight size={16} />
+              </button>
+              <Reveal id="example-comparison" open={openDiff === 'example'}>
+                <DiffPanel
+                  diff={example}
+                  onViewDraft={(origin) => onViewDraft(example.id, origin)}
+                  onAdopt={() => onAdopt(example)}
+                  adopted={adoptedIds.includes(example.id)}
+                  onClose={closeDiff}
+                />
+              </Reveal>
+            </div>
+          )}
+          {depositedAnswers.map((item) => (
+            <article className="rc-note" key={item.id}>
+              <small>对话笔记 · {item.createdAt}</small>
+              <h3>{item.title}</h3>
+              <p>{item.answer}</p>
+            </article>
+          ))}
+          {visibleCards.map((card) => {
+            const diff = compareCard(card, visibleCards, rows);
+            const passage = primaryPassage(card.id);
+            const stance = stances[card.id] || 'neutral';
+            const expanded = openDiff === card.id;
+            const details = toolsFor === card.id;
+            const editing = editingTarget?.cardId === card.id;
+            return (
+              <article
+                key={card.id}
+                id={`panorama-card-${card.id}`}
+                className={'rc-block' + (highlightedCardId === card.id ? ' located' : '')}
+                draggable={!editing && !expanded}
+                onDragStart={(e) => e.dataTransfer.setData('text/plain', card.id)}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const from = e.dataTransfer.getData('text/plain');
+                  if (cards.some((c) => c.id === from) && from !== card.id)
+                    onMoveCardPath(from, card.explanationPath);
+                }}
+              >
+                <div className="rc-block-head">
+                  <button className="rc-byline" onClick={() => onOpenTrace(card.id)} title={card.title}>
+                    <strong>{card.authorsYearShort.replace(/,\s*(\d{4})$/, ' ($1)')}</strong>
+                    <span> · {card.journal}</span>
+                  </button>
+                  <div className="rc-block-actions">
+                    <button
+                      className="rc-state"
+                      title="展开文献操作"
+                      aria-expanded={details}
+                      onClick={() => setToolsFor(details ? null : card.id)}
+                    >
+                      {card.crossContextWarning || stance === 'tension' ? (
+                        <TriangleAlert size={11} />
+                      ) : stance === 'adopted' ? (
+                        <Check size={11} />
+                      ) : null}
+                      {card.summaryOnly
+                        ? '示例摘要 · 待核对'
+                        : card.crossContextWarning
+                          ? '边界限定'
+                          : stance === 'tension'
+                            ? '存疑'
+                            : stance === 'adopted'
+                              ? '已采纳'
+                              : '待判断'}
+                    </button>
+                    <button
+                      type="button"
+                      className="rc-diff-action"
+                      disabled={!diff}
+                      title={diff ? '比较两篇文献' : '需要另一篇文献进行对比'}
+                      aria-expanded={expanded}
+                      aria-controls={'comparison-' + card.id}
+                      onClick={(e) => toggleDiff(card.id, e.currentTarget)}
+                    >
+                      <Scale size={13} /> Diff 对比
+                    </button>
+                  </div>
+                </div>
+                <EvidenceArea>
+                  {passage ? (
+                    <PassageButton className="rc-claim" passage={passage}>
+                      {card.oneLineAnswer}
+                    </PassageButton>
+                  ) : (
+                    <button
+                      className="rc-claim"
+                      title={card.title + ' · 查看摘录'}
+                      onClick={() => onOpenTrace(card.id)}
+                    >
+                      {card.oneLineAnswer}
+                    </button>
+                  )}
+                  <div className="rc-meta">
+                    <span>{card.basis.field}</span>
+                    <i>·</i>
+                    <span>{card.basis.method}</span>
+                    <i>·</i>
+                    <button
+                      onClick={(e) =>
+                        onInspectConcept(card.basis.coreConcept, e.currentTarget.getBoundingClientRect())
+                      }
+                    >
+                      #{card.basis.coreConcept}
+                    </button>
+                    {passage && <PassageButton passage={passage} />}
+                    {passage && card.oneLineAnswer !== passage.claim && <span>需重新核对</span>}
+                  </div>
+                </EvidenceArea>
+                {details && renderTools(card)}
+                {diff && (
+                  <Reveal id={'comparison-' + card.id} open={expanded}>
+                    <DiffPanel
+                      diff={diff}
+                      onViewDraft={(origin) => onViewDraft(diff.id, origin)}
+                      onAdopt={() => onAdopt(diff)}
+                      adopted={adoptedIds.includes(diff.id)}
+                      onClose={closeDiff}
+                    />
+                  </Reveal>
+                )}
+              </article>
+            );
+          })}
+          {!visibleCards.length && (
+            <p className="rc-empty">
+              当前子问题还没有文献。可在文献库新增文献，或在「问题边界」切换子问题。
+            </p>
+          )}
+        </div>
+      ) : (
+        table
+      )}
       {/* Create New Literature Answer Card Modal */}
       {createOpen && (
         <div
@@ -967,13 +1138,13 @@ export function PanoramaAnswersTab({
                   type="submit"
                   className="rounded-lg bg-[#4F46E5] px-4 py-1.5 text-xs font-medium text-white hover:bg-indigo-700"
                 >
-                  添加到对比表
+                  {onOpenComparison ? '新增回答卡' : '添加到对比表'}
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }

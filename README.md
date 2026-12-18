@@ -8,7 +8,7 @@
 
 Sociex 是一款面向社会科学文献综述的研究工作台原型。围绕一个研究问题，你可以并排读两篇论文，检查各自的证据，决定哪些比较值得写进综述。写完后，仍能从段落中的引文回到对应材料。
 
-「全景」以文献对比表展示当前子问题下的研究。可调整列、分组、筛选、排序、导出 CSV，或勾选两篇后点「对比论证」。点击作者下方的状态可修订论证过程。要查看对话，点击「收起研究画布」。
+打开[文献库](https://huixinchen26.github.io/Sociex-/?view=library)，默认以对比表展示合集中有具体记录的文献。可调整列、分组、筛选、排序、导出 CSV，或勾选两篇后点「对比论证」。点击作者下方的状态可修订论证过程。点击「全部合集」切换私人库与共享库。「全景」保留课题回答卡及前往对比表的入口。
 
 ### 用两篇论文写一段综述
 
@@ -28,7 +28,7 @@ Sociex 是一款面向社会科学文献综述的研究工作台原型。围绕�
 
 Sociex is a prototype for writing social science literature reviews. Start with a question, compare how different studies answer it, then decide which claims belong in your draft. The example below keeps a link from each claim to its source passage.
 
-The **全景** table shows papers for the current question. Configure columns, group, filter, sort or export a CSV. Select two rows and choose **对比论证** to compare them. Collapse the canvas to return to chat.
+Open **Collections 文献库** to compare the records in a collection. Switch to **全部合集** to choose another collection. Configure columns, group, filter, sort or export a CSV. Select two rows and choose **对比论证** to compare them. The topic overview retains its answer cards and a shortcut to the library.
 
 ### Try the comparison without an API key
 

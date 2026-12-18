@@ -56,3 +56,41 @@ export function collectionMaterials(collection?: CollectionAlbum) {
   }
   return { cards, refs };
 }
+
+// Collection membership is independent of the current question and the draft.
+// A reference can occur under different collection IDs. Keep its citation ID.
+export function comparisonRows(
+  album: CollectionAlbum, available: LiteratureCard[], references: typeof EXTRA_TRACE_REFS
+): LiteratureCard[] {
+  const stored = new Map(available.map(card => [card.id, card]));
+  const material = collectionMaterials(album);
+  const fallback = new Map(material.cards.map(card => [card.id, card]));
+  const items = new Map<string, LiteratureCard>();
+  for (const id of album.cardIds) {
+    const card = stored.get(id) ?? fallback.get(id);
+    if (card) items.set(id, card);
+  }
+  for (const paper of album.extraPapers) {
+    const id = paper.traceTargetId || paper.id;
+    const card = stored.get(id) ?? fallback.get(id);
+    if (card) {
+      items.set(id, card);
+      continue;
+    }
+    const ref = references[id] ?? material.refs[id];
+    if (!ref) continue;
+    items.set(id, {
+      id, citationIndex: items.size + 1, title: ref.title, authors: ref.authors,
+      authorsYearShort: ref.authorsYearShort, journal: ref.journal, year: ref.year,
+      pages: ref.pages, basis: ref.basis, oneLineAnswer: ref.defaultClaim || paper.oneLineSummary,
+      graphNodeId: 'lit-' + id, explanationPath: 'path-org', subQuestions: [],
+      coreQuestion: [], theoryPerspective: [], institutionalBoundary: [], coreFindings: [],
+      sourceExcerpt: {page: ref.pages, precisePage: ref.precisePage, quote: ref.quote,
+        quoteTranslation: ref.quoteTranslation, contextNote: ref.contextNote,
+        highlightPhrases: ref.highlightPhrases},
+      operationalization: ref.operationalization, synthesisSentence: paper.oneLineSummary,
+      initialNotes: ref.initialNotes, initialStance: 'neutral'
+    });
+  }
+  return Array.from(items.values());
+}

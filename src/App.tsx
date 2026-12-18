@@ -1,4 +1,4 @@
-import { collectionMaterials, emptyDrafts, useWorkspaceState } from './data/workspace';
+import { comparisonRows, collectionMaterials, emptyDrafts, useWorkspaceState } from './data/workspace';
 import { Reveal } from './components/LiteratureDiffBlock';
 import type { LiteratureDiff } from './data/literatureDiff';
 import { Activity, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -137,14 +137,15 @@ interface MentionOption {
 
 export default function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
-  const [activeView, setActiveView] = useState<ActiveView>('topic-workspace');
+  const startInLibrary = new URLSearchParams(window.location.search).get('view') === 'library';
+  const [activeView, setActiveView] = useState<ActiveView>(startInLibrary ? 'collections' : 'topic-workspace');
   const [topics, setTopics] = useState<TopicConfig[]>(INITIAL_TOPICS);
   const [collections, setCollections] =
     useState<CollectionAlbum[]>(COLLECTIONS_DATA);
   const [activeTopicId, setActiveTopicId] = useState<string>('digital-labor');
   const [selectedCollectionId, setSelectedCollectionId] = useState<
     string | null
-  >(null);
+  >(startInLibrary ? 'col-digital-labor' : null);
 
   // Canvas 3-State Layout: 'closed' (Chat only) | 'split' (50/50) | 'fullscreen' (100% Focus)
   const [canvasMode, setCanvasMode] = useState<CanvasLayoutMode>('split');
@@ -231,7 +232,7 @@ export default function App() {
   );
 
   // Lifted Mutable Research Assets State (Human-AI Co-editing)
-  const [cards, setCards, savedCards] = useWorkspaceState<LiteratureCard[]>(draftScope, initialCards);
+  const [topicCards, setTopicCards, savedCards] = useWorkspaceState<LiteratureCard[]>(draftScope, initialCards);
   const [litNodes, setLitNodes] = useWorkspaceState<LiteratureGraphNode[]>(draftScope,
     sampleTopic ? INITIAL_LIT_GRAPH_NODES : initialCards.map((card, index) => ({
       id: card.graphNodeId, traceTargetId: card.id, authorsYear: card.authorsYearShort,
@@ -247,11 +248,28 @@ export default function App() {
   const [wikiEntries, setWikiEntries] = useWorkspaceState<WikiEntry[]>(draftScope, sampleTopic ? INITIAL_WIKI_ENTRIES : []);
   const [graphEdges, setGraphEdges] = useWorkspaceState<HeteroGraphEdge[]>(draftScope, sampleTopic ? INITIAL_HETERO_EDGES : []);
   const [depositedAnswers, setDepositedAnswers] = useWorkspaceState<DepositedAnswerCard[]>(draftScope, []);
-  // Global library and reader remain usable from every topic.
-  const libraryCards = useMemo(() => Array.from(new Map(
-    [...LITERATURE_CARDS, ...Object.values(savedCards).flat(), ...cards].map(c => [c.id, c])
-  ).values()), [cards, savedCards]);
   const libraryRefs = useMemo(() => ({...EXTRA_TRACE_REFS, ...extraRefs}), [extraRefs]);
+  const libraryCards = useMemo(() => Array.from(new Map(
+    [...LITERATURE_CARDS, ...Object.values(savedCards).flat(), ...topicCards].map(c => [c.id, c])
+  ).values()), [topicCards, savedCards]);
+  const album = collections.find(c => c.id === selectedCollectionId);
+  const albumRows = useMemo(() => album ? comparisonRows(album, libraryCards, libraryRefs) : [],
+    [album, libraryCards, libraryRefs]);
+  const inAlbum = activeView === 'collections' && !!album;
+  const supplement = useMemo(() => inAlbum
+    ? albumRows.filter(row => !topicCards.some(c => c.id === row.id)) : [],
+    [inAlbum, albumRows, topicCards]);
+  const cards = useMemo(() => supplement.length ? [...topicCards, ...supplement] : topicCards,
+    [topicCards, supplement]);
+
+  // Editing a collection-only row should never import the rest of its album.
+  function setCards(update: (previous: LiteratureCard[]) => LiteratureCard[]) {
+    setTopicCards(previous => {
+      const missing = supplement.filter(row => !previous.some(c => c.id === row.id));
+      const next = update([...previous, ...missing]);
+      return next.filter(row => !missing.includes(row));
+    });
+  }
   const [timelineActivities, setTimelineActivities] =
     useState<TimelineActivity[]>(TIMELINE_ACTIVITIES);
 
@@ -515,7 +533,7 @@ export default function App() {
   ]);
 
   const [sourceWarning, setSourceWarning] = useState('');
-  const traceCards = activeView === 'topic-workspace' ? cards : libraryCards;
+  const traceCards = inAlbum ? albumRows : activeView === 'topic-workspace' ? cards : libraryCards;
   const traceRefs = activeView === 'topic-workspace' ? extraRefs : libraryRefs;
   const resolvedTraceCard = useMemo(
     () => traceCards.find((c) => c.id === traceTargetId) ?? null,
@@ -974,10 +992,27 @@ export default function App() {
     setCollections((prev) => [newCol, ...prev]);
   };
 
-  const handleOpenCollections = (collectionId?: string) => {
-    setSelectedCollectionId(collectionId ?? null);
+  const handleOpenCollections = (collectionId?: string | null) => {
+    const next = collections.find(c => c.id === collectionId);
+    if (next && next.linkedTopicId !== draftScope) handleSelectTopic(next.linkedTopicId);
+    if (next?.id !== selectedCollectionId) setReadingLink(null);
+    setSelectedCollectionId(next?.id ?? null);
     setActiveView('collections');
   };
+
+  const openComparison = () => {
+    const current = album?.linkedTopicId === draftScope ? album : scopeCollection;
+    handleOpenCollections(current?.id ?? collections.find(c => c.linkedTopicId === draftScope)?.id);
+  };
+
+  function removeFromAlbum(id: string) {
+    setCollections(previous => previous.map(c => c.id !== selectedCollectionId ? c : {
+      ...c,
+      cardIds: c.cardIds.filter(key => key !== id),
+      extraPapers: c.extraPapers.filter(p => (p.traceTargetId || p.id) !== id),
+      paperCount: Math.max(0, c.paperCount - 1)
+    }));
+  }
 
   const handleOpenTraceDrawer = (targetId: string, contextClaim?: string) => {
     if (!traceCards.some(c => c.id === targetId) && !traceRefs[targetId]) {
@@ -1699,7 +1734,7 @@ export default function App() {
       pages: payload.pages,
       explanationPath: payload.explanationPath,
       subQuestions:
-        activeSubQuestion === 'all' ? [] : [activeSubQuestion],
+        inAlbum || activeSubQuestion === 'all' ? [] : [activeSubQuestion],
       oneLineAnswer: payload.oneLineAnswer,
       crossContextWarning: payload.crossContextWarning,
       graphNodeId: 'lit-' + newId,
@@ -1739,6 +1774,10 @@ export default function App() {
       initialNotes: [],
       humanEdited: true
     };
+    const targetAlbum = inAlbum ? selectedCollectionId : scopeCollection?.id;
+    if (targetAlbum) setCollections(previous => previous.map(c => c.id !== targetAlbum ? c : {
+      ...c, cardIds: [...c.cardIds, newId], paperCount: c.paperCount + 1
+    }));
     setCards((prev) => [...prev, newCard]);
     setLitNodes(prev => [...prev, {
       id: newCard.graphNodeId, traceTargetId: newCard.id, authorsYear: newCard.authorsYearShort,
@@ -2495,6 +2534,7 @@ export default function App() {
     diffId: string;
     origin: HTMLButtonElement;
     sourceView: WorkspaceStepView;
+    collectionId?: string;
   } | null>(null);
   const pendingFocus = useRef<'paragraph' | 'origin' | null>(null);
   const linkedDiff = readingLink?.scope === draftScope && readingLink.typology === synthesisTypology ? readingLink : null;
@@ -2513,10 +2553,15 @@ export default function App() {
       }
       pendingFocus.current = null;
     }
-  }, [linkedDiff, workspaceView]);
+  }, [linkedDiff, workspaceView, activeView]);
 
   const viewDraftParagraph = (diffId: string, origin: HTMLButtonElement) => {
-    setReadingLink({scope: draftScope, typology: synthesisTypology, diffId, origin, sourceView: workspaceView});
+    setReadingLink({scope: draftScope, typology: synthesisTypology, diffId, origin,
+      sourceView: workspaceView, collectionId: inAlbum ? album.id : undefined});
+    if (inAlbum) {
+      setActiveView('topic-workspace');
+      setCanvasMode('split');
+    }
     pendingFocus.current = 'paragraph';
     setWorkspaceView('synthesis');
   };
@@ -2526,6 +2571,8 @@ export default function App() {
   );
 
   const adoptDiff = (diff: LiteratureDiff) => {
+    const cited = supplement.filter(c => (c.id === diff.left.id || c.id === diff.right.id) && !extraRefs[c.id]);
+    if (cited.length) setTopicCards(previous => [...previous, ...cited.filter(c => !previous.some(p => p.id === c.id))]);
     setTopicDrafts(previous => {
       const drafts = previous[draftScope] ?? initialDrafts;
       const draft = drafts[synthesisTypology];
@@ -2800,7 +2847,7 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => handleOpenCollections()}
+              onClick={openComparison}
               title="Collections 文献库"
               className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-left text-xs transition-colors ${
                 activeView === 'collections'
@@ -3144,7 +3191,7 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => handleOpenCollections()}
+              onClick={openComparison}
               className={`rounded-md px-2.5 py-1 font-medium ${
                 activeView === 'collections'
                   ? 'bg-[#EEF2FF] text-[#4F46E5]'
@@ -3215,34 +3262,68 @@ export default function App() {
             onPushInsightsToTopic={handleReaderPushInsightsToTopic}
           />
           </Suspense>
-        ) : activeView !== 'topic-workspace' ? (
-          <LeftSidebarViews
-            view={activeView}
-            topics={topics}
-            activeTopicTitle={activeTopicMeta.title}
-            collections={collections}
-            selectedCollectionId={selectedCollectionId}
-            cards={libraryCards}
-            litNodes={litNodes}
-            tensionCount={tensionRows.length}
-            stances={stances}
-            wikiEntries={wikiEntries}
-            timelineActivities={timelineActivities}
-            onSelectCollection={(id) => setSelectedCollectionId(id)}
-            onCreateCollection={handleCreateCollection}
-            onOpenCollections={handleOpenCollections}
-            onCreateTopic={handleCreateTopic}
-            onUpdateWikiEntry={handleUpdateWikiEntry}
-            onCreateWikiEntry={handleCreateWikiEntry}
-            onEnterTopicWorkbench={handleEnterTopicWorkbench}
-            onResumeToWorkspace={handleResumeFromSidebar}
-            onOpenTrace={(id) => handleOpenTraceDrawer(id)}
-            onOpenInReader={(paperId, opts) =>
-              handleOpenInReadingSpace(paperId, undefined, undefined, opts)
-            }
-            onPushPaperToTopic={handlePushCollectionPaperToTopic}
-          />
-        ) : (
+        ) : null}
+
+        {(activeView === 'dashboard' || activeView === 'collections' ||
+          (linkedDiff?.collectionId && linkedDiff.collectionId === selectedCollectionId)) && (
+          <Activity mode={activeView === 'collections' || activeView === 'dashboard' ? 'visible' : 'hidden'}>
+            <LeftSidebarViews
+              view={activeView === 'dashboard'?'dashboard':'collections'}
+              comparisonTable={album && (
+                  <PanoramaAnswersTab
+                    key={album.id}
+                    graphIds={new Set(litNodes.map(node=>node.id))}
+                    onRead={id => handleOpenInReadingSpace(id)}
+                    coreQuestion={coreQuestion}
+                    rows={tensionRows}
+                    adoptedIds={adoptedDiffIds}
+                    onAdopt={adoptDiff}
+                    onViewDraft={viewDraftParagraph}
+                    subQuestions={subQuestions}
+                    cards={albumRows}
+                    depositedAnswers={[]}
+                    activeSubQuestion="all"
+                    stances={stances}
+                    notesByCard={notesByCard}
+                    highlightedCardId={null}
+                    onSetStance={handleSetStance}
+                    onOpenTrace={(id) => handleOpenTraceDrawer(id)}
+                    onLocateInGraph={handleLocateInGraph}
+                    onInspectConcept={handleInspectConcept}
+                    onUpdateCard={handleUpdateCard}
+                    onCreateCard={handleCreateCard}
+                    onDeleteCard={removeFromAlbum}
+                    onMoveCardPath={handleMoveCardPath}
+                  />
+              )}
+              topics={topics}
+              activeTopicTitle={activeTopicMeta.title}
+              collections={collections}
+              selectedCollectionId={selectedCollectionId}
+              cards={inAlbum ? albumRows : libraryCards}
+              litNodes={litNodes}
+              tensionCount={tensionRows.length}
+              stances={stances}
+              wikiEntries={wikiEntries}
+              timelineActivities={timelineActivities}
+              onSelectCollection={handleOpenCollections}
+              onCreateCollection={handleCreateCollection}
+              onOpenCollections={handleOpenCollections}
+              onCreateTopic={handleCreateTopic}
+              onUpdateWikiEntry={handleUpdateWikiEntry}
+              onCreateWikiEntry={handleCreateWikiEntry}
+              onEnterTopicWorkbench={handleEnterTopicWorkbench}
+              onResumeToWorkspace={handleResumeFromSidebar}
+              onOpenTrace={(id) => handleOpenTraceDrawer(id)}
+              onOpenInReader={(paperId, opts) =>
+                handleOpenInReadingSpace(paperId, undefined, undefined, opts)
+              }
+              onPushPaperToTopic={handlePushCollectionPaperToTopic}
+            />
+          </Activity>
+        )}
+
+        {activeView === 'topic-workspace' && (
           /* Codex-Style Workspace: Centered Chat + Split / Fullscreen Focus Canvas */
           <div className="flex min-h-0 flex-1 flex-col">
             {/* Minimalist Top Bar: Free Exploration Selector Strip OR Topic Header (hidden in Fullscreen Focus Mode) */}
@@ -3606,7 +3687,7 @@ export default function App() {
               {/* Left / Centered Conversation Column (hidden in Fullscreen Focus Mode) */}
               <section
                 className={`${
-                  isFullscreen || (isCanvasOpen && workspaceView === 'panorama')
+                  isFullscreen
                     ? 'hidden'
                     : isCanvasOpen
                       ? 'hidden lg:flex lg:w-[37%] lg:border-r lg:border-[#ededed]'
@@ -4165,6 +4246,7 @@ export default function App() {
                   <div key={draftScope} className="contents">
                     <CanvasPage current={workspaceView} view="panorama">
                       <PanoramaAnswersTab
+                        onOpenComparison={() => handleOpenCollections(scopeCollection?.id)}
                         key={activeSubQuestion}
                         coreQuestion={coreQuestion}
                         rows={tensionRows}
@@ -4236,6 +4318,7 @@ export default function App() {
                         linkedDiffId={linkedDiff?.origin.isConnected ? linkedDiff.diffId : undefined}
                         onReturnToComparison={() => {
                           pendingFocus.current = 'origin';
+                          if (linkedDiff?.collectionId) handleOpenCollections(linkedDiff.collectionId);
                           setWorkspaceView(linkedDiff?.sourceView ?? 'panorama');
                         }}
                         isFullscreen={isFullscreen}

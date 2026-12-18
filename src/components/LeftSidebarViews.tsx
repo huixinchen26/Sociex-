@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect, type ReactNode } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -6,7 +6,7 @@ import {
   Check,
   Compass,
   FolderOpen,
-  LayoutGrid,
+  Columns3, LayoutGrid,
   List,
   MapPin,
   MessageSquare,
@@ -34,6 +34,7 @@ interface LeftSidebarViewsProps {
   activeTopicTitle: string;
   collections: CollectionAlbum[];
   selectedCollectionId: string | null;
+  comparisonTable?: ReactNode;
   cards: LiteratureCard[];
   litNodes: LiteratureGraphNode[];
   tensionCount: number;
@@ -95,7 +96,7 @@ export function LeftSidebarViews({
   topics,
   activeTopicTitle,
   collections,
-  selectedCollectionId,
+  selectedCollectionId, comparisonTable,
   cards,
   litNodes,
   tensionCount,
@@ -120,8 +121,14 @@ export function LeftSidebarViews({
   const [collectionQuery, setCollectionQuery] = useState<string>('');
   const [paperQuery, setPaperQuery] = useState<string>('');
   const [collectionLayoutMode, setCollectionLayoutMode] = useState<
-    'grid' | 'list'
-  >('grid');
+    'table' | 'grid' | 'list'
+  >('table');
+  useEffect(()=>{
+    setPaperQuery('');
+    setCollectionLayoutMode('table');
+    const scope = collections.find(c=>c.id===selectedCollectionId)?.scope;
+    if (scope) setCollectionScopeTab(scope);
+  },[selectedCollectionId]);
   const [collectionToast, setCollectionToast] = useState<string | null>(null);
 
   // Create Topic Modal
@@ -256,6 +263,7 @@ export function LeftSidebarViews({
 
     const extraItems = collectionExtraPapers.map((paper) => {
       const resolvedId = paper.traceTargetId || paper.id;
+      const edited = cards.find(c=>c.id===resolvedId);
       const isInGraph = litNodes.some(
         (n) =>
           n.traceTargetId === resolvedId ||
@@ -273,15 +281,15 @@ export function LeftSidebarViews({
         journalYear: `${paper.journal} · ${paper.year.split('·')[0].trim()}`,
         pages: paper.year,
         authorsYearShort: paper.authorsYearShort,
-        field: paper.field,
-        authorAndMethod: `${paper.authorsYearShort.replace(/,\s*\d{4}.*$/, '')} · ${paper.method}`,
-        summary: paper.oneLineSummary,
+        field: edited?.basis.field ?? paper.field,
+        authorAndMethod: `${paper.authorsYearShort.replace(/,\s*\d{4}.*$/, '')} · ${edited?.basis.method ?? paper.method}`,
+        summary: edited?.oneLineAnswer ?? paper.oneLineSummary,
         statusBadge
       };
     });
 
     return [...coreItems, ...extraItems];
-  }, [collectionCoreCards, collectionExtraPapers, litNodes, stances]);
+  }, [collectionCoreCards, collectionExtraPapers, litNodes, stances, cards]);
 
   const showCollectionToast = (msg: string) => {
     setCollectionToast(msg);
@@ -329,8 +337,8 @@ export function LeftSidebarViews({
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col bg-white">
       {/* Scrollable Wide Content with Generous Whitespace */}
-      <div className="workbench-scroll min-h-0 flex-1 overflow-y-auto px-8 py-8">
-        <div className="mx-auto max-w-5xl space-y-10">
+      <div className="workbench-scroll min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-5 md:px-8 md:py-7">
+        <div className={view==='collections' && activeCollection?'mx-auto max-w-[1600px]':'mx-auto max-w-5xl space-y-10'}>
           {/* 1. Minimalist Academic Dashboard */}
           {view === 'dashboard' && (
             <>
@@ -548,7 +556,7 @@ export function LeftSidebarViews({
                             </div>
                           </div>
                           <span className="shrink-0 font-mono text-xs tabular-nums text-[#6B7280]">
-                            {col.paperCount} 篇
+                            {col.cardIds.length + col.extraPapers.length} 条可比较
                           </span>
                         </button>
                       ))}
@@ -562,13 +570,13 @@ export function LeftSidebarViews({
           {/* 2. Scite-Style Collections Literature Library */}
           {view === 'collections' && (
             <>
-              <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E5E7EB] pb-6">
+              {!activeCollection && <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E5E7EB] pb-6">
                 <div>
                   <h1 className="font-display text-xl font-semibold tracking-tight text-[#111827]">
                     Collections 文献库
                   </h1>
                   <p className="mt-1 text-xs text-[#6B7280]">
-                    按私人研究库与团队共享库管理 Zotero 同步专题，支持原文页码溯源
+                    打开一个合集，对比文献的观点、论证和研究方法。
                   </p>
                 </div>
 
@@ -583,7 +591,7 @@ export function LeftSidebarViews({
                   <Plus className="h-3.5 w-3.5" />
                   <span>New Collection</span>
                 </button>
-              </header>
+              </header>}
 
               {!activeCollection ? (
                 <div className="space-y-6">
@@ -664,7 +672,7 @@ export function LeftSidebarViews({
                               </span>
                             </button>
                             <span className="shrink-0 font-mono text-xs tabular-nums text-[#6B7280]">
-                              {col.paperCount} 篇
+                              {col.cardIds.length + col.extraPapers.length} 条可比较
                             </span>
                           </div>
 
@@ -686,7 +694,7 @@ export function LeftSidebarViews({
                               }}
                               className="font-medium text-[#111827] hover:text-[#4F46E5] whitespace-nowrap"
                             >
-                              浏览文献
+                              文献对比表
                             </button>
                             <button
                               type="button"
@@ -710,7 +718,7 @@ export function LeftSidebarViews({
                   )}
                 </div>
               ) : (
-                /* Inside Selected Collection: Visual Paper Card Grid (Default) + Compact List */
+                /* Selected collection: comparison table, cover grid or compact list */
                 <div className="space-y-6">
                   {collectionToast && (
                     <div
@@ -730,18 +738,16 @@ export function LeftSidebarViews({
                         className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6B7280] hover:text-[#111827]"
                       >
                         <ArrowLeft className="h-3.5 w-3.5" />
-                        <span>返回全部 Collections</span>
+                        <span>全部合集</span>
                       </button>
                       <h2 className="font-display text-base font-semibold text-[#111827]">
                         {activeCollection.name}
                       </h2>
-                      <p className="text-xs text-[#6B7280]">
-                        {activeCollection.description}
-                      </p>
+
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2.5">
-                      <div className="relative w-52">
+                      {collectionLayoutMode !== 'table' && <div className="relative w-52">
                         <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9CA3AF]" />
                         <input
                           type="text"
@@ -750,9 +756,9 @@ export function LeftSidebarViews({
                           placeholder="检索集合内文献..."
                           className="w-full rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] py-1.5 pl-8 pr-3 text-xs text-[#111827] placeholder:text-[#9CA3AF] focus:border-[#4F46E5] focus:bg-white focus:outline-none"
                         />
-                      </div>
+                      </div>}
 
-                      {/* Grid / List View Switcher */}
+                      {/* Collection layouts */}
                       <div
                         role="group"
                         aria-label="文献视图切换"
@@ -760,6 +766,20 @@ export function LeftSidebarViews({
                       >
                         <button
                           type="button"
+                          aria-pressed={collectionLayoutMode === 'table'}
+                          onClick={() => setCollectionLayoutMode('table')}
+                          className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+                            collectionLayoutMode === 'table'
+                              ? 'bg-[#18181B] text-[#FAF9F6] shadow-2xs'
+                              : 'text-[#57534E] hover:text-[#18181B]'
+                          }`}
+                        >
+                          <Columns3 className="h-3.5 w-3.5" />
+                          <span>对比表</span>
+                        </button>
+                      <button
+                          type="button"
+                          aria-pressed={collectionLayoutMode === 'grid'}
                           onClick={() => setCollectionLayoutMode('grid')}
                           className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
                             collectionLayoutMode === 'grid'
@@ -772,6 +792,7 @@ export function LeftSidebarViews({
                         </button>
                         <button
                           type="button"
+                          aria-pressed={collectionLayoutMode === 'list'}
                           onClick={() => setCollectionLayoutMode('list')}
                           className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
                             collectionLayoutMode === 'list'
@@ -791,12 +812,16 @@ export function LeftSidebarViews({
                         }
                         className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-1.5 text-xs font-medium text-[#4F46E5] hover:bg-[#F9FAFB] whitespace-nowrap"
                       >
-                        <span>进入关联课题对话 →</span>
+                        <span>进入关联课题</span>
                       </button>
                     </div>
                   </div>
 
-                  {collectionPaperItems.length === 0 ? (
+                  {collectionLayoutMode === 'table' ? (
+                    <div className="research-canvas ct-library border-t border-gray-200">
+                      {comparisonTable}
+                    </div>
+                  ) : collectionPaperItems.length === 0 ? (
                     <div className="rounded-xl border border-dashed border-[#E5E7EB] bg-white p-10 text-center text-xs text-[#6B7280]">
                       该集合中暂无匹配文献。
                     </div>
