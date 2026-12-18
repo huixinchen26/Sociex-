@@ -101,7 +101,7 @@ function demo() {
     a.remove();
     a.className='card';
     a.innerHTML='<span class="cardtop">'+icon(glyph)+'<b>'+label+'</b><i class="next">'+icon('arrow')+'</i></span>'+escapeText(li.textContent.trim());
-    li.append(a);
+    li.replaceChildren(a);
   });
 }
 function active(el,yes) {
