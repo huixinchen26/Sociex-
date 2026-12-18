@@ -12,22 +12,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
       - name: Test the generator and build the product with its guide
         if: github.ref != 'refs/heads/gh-pages'
         run: |
-          npm install --no-audit --no-fund
+          npx --yes bun@1.4.5 install --frozen-lockfile
           npm run test:guide
           npm run build -- --base=/Sociex-/
           node scripts/verify-guide.mjs dist
       - name: Read verifier from main
         if: github.ref == 'refs/heads/gh-pages'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           ref: main
           sparse-checkout: scripts
