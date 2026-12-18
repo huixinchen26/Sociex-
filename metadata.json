@@ -1,6 +1,6 @@
 {
-  "name": "ScholarCodex · 社科研究工作台",
-  "description": "面向社会科学文献综述的现代极简 AI Agent 协作工作台原型",
+  "name": "Sociex（经纬） · 社科研究工作台",
+  "description": "Sociex 是面向社会科学文献综述的 AI 研究工作台原型，支持跨文献比较、原文核对和综述写作。",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

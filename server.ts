@@ -716,7 +716,7 @@ ${fullContext}`;
           ? '【最高约束：严格基于当前文献原文回答（零外部脑补）】你必须仅依据下方提供的当前文献页面、段落、表格和访谈引文作答。绝对禁止引入任何外部常识、其他未提供文献或未经原文写明的数字。如果当前文献页码内容未涉及该问题，请坦诚指出“当前原文片段未直接涵盖该指标/问题”。'
           : '【对比模式：当前文献 + 同 Collection 关联文献】以当前文献为锚点，结合当前 Collection 内已收录的关联文献摘要进行跨情境机制与边界对比，每条核心论断均需标明出处。';
 
-      const systemInstruction = `你是 ScholarCodex 的学术精读伴读助手（仿 NotebookLM 双向可追溯架构），正在协助社会科学研究者精读论文《${paperTitle || paperId}》。
+      const systemInstruction = `你是 Sociex 的学术精读伴读助手（仿 NotebookLM 双向可追溯架构），正在协助社会科学研究者精读论文《${paperTitle || paperId}》。
 ${strictDirective}
 
 【可追溯行内角标输出规范】
@@ -840,7 +840,7 @@ ${strictDirective}
 
       const ai = getGeminiClient();
 
-      const systemInstruction = `你是 ScholarCodex 的多模态学术图表与统计表解析引擎，服务于社会科学研究者的精读空间。
+      const systemInstruction = `你是 Sociex 的多模态学术图表与统计表解析引擎，服务于社会科学研究者的精读空间。
 你的任务是对研究者刚刚框选的 PDF 区域（可能是 OLS/Logit 多元回归统计表、机制路径图、理论框架图或关键田野引文块）进行深度解析：
 1. 若为统计回归表：解读核心自变量系数方向、统计显著性（* p<0.05, ** p<0.01, *** p<0.001）、控制变量或工具变量稳健性，以及它如何操作化支撑本文核心论点；同时指出可能存在的内生性或测量边界局限。
 2. 若为理论图或田野段落：拆解其中的机制链条、微观规训手段或结构性张力。
@@ -1013,11 +1013,11 @@ ${regionText ? `框选区域解析文本/表格结构：\n${regionText}` : '请�
 
   const host = process.env.SOCIEX_HOST || '0.0.0.0';
   app.listen(PORT, host, () => {
-    console.log(`ScholarCodex server running at http://${host}:${PORT}`);
+    console.log(`Sociex server running at http://${host}:${PORT}`);
   });
 }
 
 startServer().catch((err) => {
-  console.error('Failed to start ScholarCodex server:', err);
+  console.error('Failed to start Sociex server:', err);
   process.exit(1);
 });

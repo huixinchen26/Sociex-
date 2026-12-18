@@ -2188,7 +2188,7 @@ export function ImmersiveReaderView({
 
                       {/* Page Footer */}
                       <footer className="mt-7 flex items-center justify-between border-t border-slate-100 pt-2.5 font-mono text-[10.5px] tabular-nums text-[#94A3B8]">
-                        <span>ScholarCodex 可溯源学术精读副本</span>
+                        <span>Sociex 可溯源学术精读副本</span>
                         <span>— {pg.pageNumber} —</span>
                       </footer>
                     </article>

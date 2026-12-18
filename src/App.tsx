@@ -2470,7 +2470,7 @@ export default function App() {
       '',
       ...messages.map(
         (m) =>
-          `### ${m.role === 'user' ? '研究者提问' : 'ScholarCodex Agent'} (${m.timestamp})\n\n${m.content}\n`
+          `### ${m.role === 'user' ? '研究者提问' : 'Sociex Agent'} (${m.timestamp})\n\n${m.content}\n`
       )
     ];
     const blob = new Blob([lines.join('\n')], {
@@ -2735,7 +2735,7 @@ export default function App() {
                   <BookOpen className="h-3.5 w-3.5" />
                 </div>
                 <span className="truncate font-display text-[13.5px] font-semibold tracking-tight text-[#111827]">
-                  Sociex (经纬)
+                  Sociex（经纬）
                 </span>
               </div>
             )}
@@ -3105,7 +3105,7 @@ export default function App() {
               <BookOpen className="h-3.5 w-3.5" />
             </div>
             <span className="font-display text-sm font-semibold">
-              ScholarCodex
+              Sociex
             </span>
           </div>
           <div className="flex items-center gap-1 text-xs">
