@@ -56,6 +56,57 @@ function drawer(open) {
 $('#menu').onclick=()=>drawer($('#shade').hidden);
 $('#shade').onclick=()=>drawer(false);
 matchMedia('(max-width:820px)').addEventListener('change',()=>drawer(false));
+// The root HTML ships with every product release, even when the publisher
+// only replaces index.html and assets. Do not run the product in a hidden tab.
+let livePages=null, productRevision='', templateRevision='', refreshing=false;
+async function product() {
+  const html=await read('../index.html');
+  const raw=html.match(/<script type="application\/json" id="sociex-guide">([^<]+)<\/script>/);
+  if(!raw) throw Error('Product manifest missing');
+  const data=JSON.parse(raw[1]);
+  if(data.schema!==1 || !/^[a-f0-9]{16}$/.test(data.revision)) throw Error('Unknown product manifest');
+  return data;
+}
+function materialize(snapshot,release) {
+  if(snapshot.schema!==1) throw Error('Unknown guide snapshot');
+  const pages={};
+  for(const [id,template] of Object.entries(snapshot.templates)){
+    pages[id]=template.replace(/{{(\w+)}}/g,(_,key)=>{
+      const value=release.fields[key];
+      if(typeof value!=='string' || !value || /[\r\n<>[\]{}|]/.test(value)) throw Error('Missing value '+key);
+      return value;
+    });
+  }
+  if(snapshot.nav.flatMap(([,items])=>items).some(([id])=>!pages[id])) throw Error('Incomplete guide');
+  livePages=pages;
+  productRevision=release.revision;
+  templateRevision=snapshot.revision;
+  document.documentElement.dataset.productRevision=productRevision;
+  return snapshot.nav;
+}
+async function refreshGuide(){
+  if(document.hidden || refreshing) return;
+  refreshing=true;
+  try {
+    const release=await product();
+    if(release.revision===productRevision && templateRevision===productRevision) return;
+    const snapshot=JSON.parse(await read('./sync.json'));
+    if(release.revision===productRevision && snapshot.revision===templateRevision) return;
+    if(JSON.stringify(snapshot.nav)!==JSON.stringify(groups) || (templateRevision && templateRevision!==snapshot.revision)){
+      location.reload();
+      return;
+    }
+    materialize(snapshot,release);
+    cache.clear();
+    await Promise.all(pages.map(loadPage));
+    const page=pages.find(p=>p.id===current);
+    if(page) {render(page,livePages[current]);track();}
+    if(dialog.open) search();
+    notify('使用指南已更新');
+  } catch { /* Keep the last complete copy during a partial deployment. */ }
+  finally { refreshing=false; }
+}
+let groups;
 const pages=[], cache=new Map();
 let current='', sequence=0, timer;
 function notify(msg) {
@@ -64,12 +115,12 @@ function notify(msg) {
   timer=setTimeout(()=>$('#notice').textContent='',2600);
 }
 async function read(path) {
-  const response=await fetch(path,{cache:'no-cache'});
+  const response=await fetch(path,{cache:'no-cache',signal:AbortSignal.timeout(8000)});
   if(!response.ok) throw new Error(path);
   return response.text();
 }
 function loadPage(p) {
-  if(!cache.has(p.id)) cache.set(p.id, read('pages/'+p.id+'.md').then(md=>{
+  if(!cache.has(p.id)) cache.set(p.id, (livePages ? Promise.resolve(livePages[p.id]) : read('pages/'+p.id+'.md')).then(md=>{
     p.text=md.replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/[*#|\x60>]/g,'').replace(/\s+/g,' ');
     return md;
   }).catch(error=>{ cache.delete(p.id); throw error; }));
@@ -145,7 +196,7 @@ function render(p,md) {
   const path='docs/pages/'+p.id+'.md';
   $('#tools').innerHTML='<button id="copy" class="tool">'+icon('copy')+'复制 Markdown</button>'+
     '<a class="tool" target="_blank" rel="noopener" href="'+repo+'/blob/gh-pages/'+path+'">'+icon('file')+'查看 Markdown</a>'+
-    '<a class="tool" target="_blank" rel="noopener" href="'+repo+'/edit/gh-pages/'+path+'">'+icon('pen')+'编辑此页</a>';
+    '<a class="tool" target="_blank" rel="noopener" href="'+repo+'/edit/main/guide/pages/'+p.id+'.md'+'">'+icon('pen')+'编辑此页</a>';
   $('#copy').onclick=async()=>{
     try {await navigator.clipboard.writeText(md);notify('已复制本页 Markdown');}
     catch {notify('复制受限，请打开「查看 Markdown」手动复制');}
@@ -225,7 +276,13 @@ document.addEventListener('keydown',e=>{
   else if(e.key==='Escape'&&document.body.classList.contains('drawer')){drawer(false);$('#menu').focus();}
 });
 async function start(){
-  const groups=JSON.parse(await read('./nav.json'));
+  try {
+    const [snapshot,release]=await Promise.all([read('./sync.json'),product()]);
+    groups=materialize(JSON.parse(snapshot),release);
+  } catch {
+    groups=JSON.parse(await read('./nav.json'));
+    notify('暂时无法核对产品版本，正在显示已发布的指南');
+  }
   for(const [group,items] of groups) {
     const title=document.createElement('h3');
     title.textContent=group; side.append(title);
@@ -239,5 +296,7 @@ async function start(){
   addEventListener('hashchange',route);
   await route();
   Promise.allSettled(pages.map(loadPage));
+  document.addEventListener('visibilitychange',refreshGuide);
+  setInterval(refreshGuide,60000);
 }
 start().catch(loadError);
