@@ -1,3 +1,4 @@
+import { localAnswer } from './data/localAnswers';
 import { useReadingShelf, AgentReading, ChatPrompts, ChatQuestion, comparisonFigure, interpretPrompt, type ChatFigure } from './components/AgentReading';
 import { comparisonRows, collectionMaterials, emptyDrafts, useWorkspaceState } from './data/workspace';
 import { Reveal } from './components/LiteratureDiffBlock';
@@ -50,16 +51,11 @@ import {
 import { TensionMatrixTab } from './components/TensionMatrixTab';
 import { TraceDrawer } from './components/TraceDrawer';
 import {
-  BUILTIN_READER_PAPERS,
-  INITIAL_READER_HIGHLIGHTS,
-  INITIAL_READER_MESSAGES_BY_PAPER,
-  INITIAL_READER_NOTES,
   ReaderChatMessage,
   ReaderHighlightItem,
   ReaderNoteCard
 } from './data/readerDocuments';
 import {
-  INITIAL_PAPER_OVERVIEWS,
   PaperOverviewProfile
 } from './data/paperOverviews';
 import {
@@ -158,7 +154,6 @@ export default function App() {
 
   // Floating Mini-Agent state in Fullscreen Focus Mode
   const [miniAgentOpen, setMiniAgentOpen] = useState<boolean>(false);
-  const [miniAgentInput, setMiniAgentInput] = useState<string>('');
   const [miniAgentReply, setMiniAgentReply] = useState<{
     prompt: string;
     answer: string;
@@ -311,13 +306,21 @@ export default function App() {
   const [expandedSteps, setExpandedSteps] = useState<Record<string, boolean>>(
     {}
   );
-  const [promptInput, setPromptInput] = useState<string>('');
+  const conversationKey = JSON.stringify([draftScope, activeThread.id]);
+  const [miniAgentInput, setMiniAgentInput] = useWorkspaceState(conversationKey, '');
+  const [promptInput, setPromptInput] = useWorkspaceState(conversationKey, '');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // @ Mention Popover state
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const [mentionStartIdx, setMentionStartIdx] = useState<number>(0);
   const [mentionActiveIdx, setMentionActiveIdx] = useState<number>(0);
+  useLayoutEffect(() => {
+    setMentionQuery(null);
+    setMentionStartIdx(0);
+    setMentionActiveIdx(0);
+    setMiniAgentReply(null);
+  }, [conversationKey]);
 
   // Preferences Modal (replaces bulky bottom-left memory card)
   const [memoryMuted, setMemoryMuted] = useState<boolean>(false);
@@ -337,30 +340,24 @@ export default function App() {
   );
   const [readerPageByPaper, setReaderPageByPaper] = useState<
     Record<string, number>
-  >({
-    'card-chen-2020': 118
-  });
+  >({});
   const [readerUploadedPdfs, setReaderUploadedPdfs] = useState<
     Record<string, UploadedPdfStoreItem>
   >({});
   const [readerMessagesByPaper, setReaderMessagesByPaper] = useState<
     Record<string, ReaderChatMessage[]>
-  >(() => INITIAL_READER_MESSAGES_BY_PAPER);
+  >({});
   const [readerHighlightsByPaper, setReaderHighlightsByPaper] = useState<
     Record<string, ReaderHighlightItem[]>
-  >(() => ({
-    'card-chen-2020': INITIAL_READER_HIGHLIGHTS
-  }));
+  >({});
   const [readerNotesByPaper, setReaderNotesByPaper] = useState<
     Record<string, ReaderNoteCard[]>
-  >(() => ({
-    'card-chen-2020': INITIAL_READER_NOTES
-  }));
+  >({});
   const [readerTargetJump, setReaderTargetJump] =
     useState<ReaderTargetJump | null>(null);
   const [paperOverviews, setPaperOverviews] = useState<
     Record<string, PaperOverviewProfile>
-  >(() => INITIAL_PAPER_OVERVIEWS);
+  >({});
 
   const allCollectionExtraPapers = useMemo(
     () => collections.flatMap((c) => c.extraPapers),
@@ -375,7 +372,14 @@ export default function App() {
   const messages = activeThread?.messages ?? [];
 
   // Keep chat figures and node selections local to the conversation.
-  const chatCards = isFreeChat && !mountedCollection ? libraryCards : cards;
+  const byCollection = useMemo(() => new Map(collections.map(c =>
+    [c.id, comparisonRows(c, libraryCards, libraryRefs)])), [collections, libraryCards, libraryRefs]);
+  const chatCards = useMemo(() => {
+    if (scopeCollection) return byCollection.get(scopeCollection.id) ?? [];
+    if (!isFreeChat) return topicCards;
+    return [...new Map([...libraryCards, ...Array.from(byCollection.values()).flat()]
+      .map(c => [c.id,c])).values()];
+  }, [byCollection, scopeCollection, isFreeChat, libraryCards, topicCards]);
   const [figures, setFigures] = useState<Record<string, ChatFigure>>({});
   const feedRef = useRef<HTMLDivElement>(null);
   const starterOptions = isFreeChat ? FREE_CHAT_STARTERS : sampleTopic ? COLD_START_STARTERS : [];
@@ -418,34 +422,10 @@ export default function App() {
       lensId: l.id
     }));
 
-    // In free chat, expose papers from mounted collection (or all Collections across library)
-    const scopedCardIds =
-      isFreeChat && mountedCollection
-        ? new Set(mountedCollection.cardIds)
-        : null;
-    const scopedCards = isFreeChat && !scopedCardIds ? libraryCards : cards;
-    const scopedExtras = isFreeChat
-      ? mountedCollection
-        ? mountedCollection.extraPapers.filter(ep => ep.traceTargetId)
-        : allCollectionExtraPapers
-      : [];
-
-    const papers: MentionOption[] = [
-      ...scopedCards.map((c) => ({
-        id: c.id,
-        category: '核心文献' as const,
-        label: c.authorsYearShort,
-        insertText: `@${c.authorsYearShort}`,
-        hint: c.basis.shortLabel
-      })),
-      ...scopedExtras.map((ep) => ({
-        id: ep.id,
-        category: '核心文献' as const,
-        label: ep.authorsYearShort,
-        insertText: `@${ep.authorsYearShort}`,
-        hint: `${ep.journal} · ${ep.method}`
-      }))
-    ];
+    const papers: MentionOption[] = chatCards.map(c => ({
+      id: c.id, category: '核心文献', label: c.authorsYearShort,
+      insertText: '@' + c.authorsYearShort, hint: c.basis.shortLabel
+    }));
     const concepts: MentionOption[] = wikiEntries.slice(0, 8).map((w) => ({
       id: w.id,
       category: '概念锚点',
@@ -454,14 +434,7 @@ export default function App() {
       hint: w.englishName
     }));
     return [...lenses, ...papers, ...concepts];
-  }, [
-    cards,
-    libraryCards,
-    wikiEntries,
-    isFreeChat,
-    mountedCollection,
-    allCollectionExtraPapers
-  ]);
+  }, [chatCards, wikiEntries]);
 
   const filteredMentions = useMemo(() => {
     if (mentionQuery === null) return [];
@@ -598,7 +571,6 @@ export default function App() {
     setSourceWarning('');
     setReaderTargetJump(null);
     setMiniAgentReply(null);
-    setMiniAgentInput('');
   }, [draftScope]);
 
   const handleSelectTopic = (topicId: string) => {
@@ -845,14 +817,12 @@ export default function App() {
     if (!promotingThread) return;
 
     const newTopicId = `topic-${Date.now()}`;
-    const matchedCollection = collections.find((c) => c.name === collectionName);
     const newTopic: TopicConfig = {
       id: newTopicId,
       title: title.trim(),
       defaultQuestion: q.trim(),
       defaultScope: scope.trim(),
       collectionName,
-      paperCount: matchedCollection?.paperCount ?? 0
     };
 
     const nowLabel = new Date().toLocaleTimeString('zh-CN', {
@@ -954,16 +924,12 @@ export default function App() {
   }) => {
     const newTopicId = `topic-${Date.now()}`;
     const newThreadId = `thread-${Date.now() + 1}`;
-    const matchedCollection = collections.find(
-      (c) => c.name === payload.collectionName
-    );
     const newTopic: TopicConfig = {
       id: newTopicId,
       title: payload.title,
       defaultQuestion: payload.defaultQuestion,
       defaultScope: payload.defaultScope,
       collectionName: payload.collectionName,
-      paperCount: matchedCollection?.paperCount ?? 0
     };
     const starterThread: ResearchThread = {
       id: newThreadId,
@@ -1017,7 +983,6 @@ export default function App() {
           ? '个人 Zotero 同步库'
           : '团队共享库 · 协作成员',
       description: payload.description,
-      paperCount: 0,
       updatedAt: '刚刚创建',
       linkedTopicId: payload.linkedTopicId,
       linkedTopicTitle: linkedTopic?.title || activeTopicMeta.title,
@@ -1045,7 +1010,6 @@ export default function App() {
       ...c,
       cardIds: c.cardIds.filter(key => key !== id),
       extraPapers: c.extraPapers.filter(p => (p.traceTargetId || p.id) !== id),
-      paperCount: Math.max(0, c.paperCount - 1)
     }));
   }
 
@@ -1076,7 +1040,6 @@ export default function App() {
     options?: { targetTab?: 'overview' | 'pdf'; focusQa?: boolean }
   ) => {
     const isKnownPaper =
-      Boolean(BUILTIN_READER_PAPERS[targetId]) ||
       Boolean(readerUploadedPdfs[targetId]) ||
       Boolean(paperOverviews[targetId]) ||
       traceCards.some((c) => c.id === targetId) ||
@@ -1100,7 +1063,6 @@ export default function App() {
       paperId: resolvedPaperId,
       pageNumber:
         pageNumber ??
-        BUILTIN_READER_PAPERS[resolvedPaperId]?.defaultStartPage ??
         readerUploadedPdfs[resolvedPaperId]?.doc.defaultStartPage ??
         1,
       quoteHint,
@@ -1811,7 +1773,7 @@ export default function App() {
     };
     const targetAlbum = inAlbum ? selectedCollectionId : scopeCollection?.id;
     if (targetAlbum) setCollections(previous => previous.map(c => c.id !== targetAlbum ? c : {
-      ...c, cardIds: [...c.cardIds, newId], paperCount: c.paperCount + 1
+      ...c, cardIds: [...c.cardIds, newId]
     }));
     setCards((prev) => [...prev, newCard]);
     setLitNodes(prev => [...prev, {
@@ -2238,7 +2200,7 @@ export default function App() {
       id: `msg-a-${Date.now() + 1}`,
       role: 'agent',
       timestamp: `刚刚 ${nowLabel}`,
-      content: starter.agentReply,
+      content: '预设示例 · ' + starter.agentReply,
       steps: [
         {
           id: `st-${Date.now()}`,
@@ -2269,7 +2231,8 @@ export default function App() {
       setMentionQuery(null);
       return;
     }
-    const visual = interpretPrompt(trimmed, chatCards, currentFigure);
+    const direct = localAnswer(trimmed, chatCards, currentFigure?.paperIds);
+    const visual = direct ? undefined : interpretPrompt(trimmed, chatCards, currentFigure);
     if (visual) {
       const id = 'read-' + crypto.randomUUID();
       const point = visual.points[visual.node];
@@ -2284,159 +2247,14 @@ export default function App() {
       return;
     }
 
-    const revisedConcepts = wikiEntries.filter((w) => w.humanEdited);
-    const revisedTensionRows = tensionRows.filter((r) => r.humanEdited);
-    const revisedCards = cards.filter((c) => c.humanEdited);
-    const syncHintParts: string[] = [];
-    if (revisedConcepts.length > 0) {
-      syncHintParts.push(
-        `沿用您修订锁定的概念界定（${revisedConcepts.map((c) => `「${c.term}」`).join('、')}）`
-      );
-    }
-    if (revisedTensionRows.length > 0) {
-      syncHintParts.push(
-        `沿用张力矩阵人工修订（${revisedTensionRows.length} 处）`
-      );
-    }
-    if (revisedCards.length > 0) {
-      syncHintParts.push(
-        `沿用文献卡片精修（${revisedCards.length} 篇）`
-      );
-    }
-    const lockPrefix =
-      syncHintParts.length > 0
-        ? `已优先读取并锁定您的画布精修（${syncHintParts.join('；')}）。`
-        : '';
-
-    const matchedLens = AGENT_LENSES.find((l) => trimmed.includes(l.label));
-    const userMsg: AgentMessage = {
-      id: `msg-u-${Date.now()}`,
-      role: 'user',
-      timestamp: `刚刚 ${nowLabel}`,
-      content: trimmed
-    };
-
-    const agentMsg: AgentMessage = !sampleTopic && !isFreeChat
-      ? {
-          id: 'msg-a-' + (Date.now() + 1), role: 'agent', timestamp: '刚刚 ' + nowLabel,
-          content: '当前课题「' + activeTopicMeta.title + '」有 ' + cards.length +
-            ' 篇文献卡片。请在全景中选择与问题相关的材料，核对出处后再写入综述。本次未执行检索。'
-        }
-      : matchedLens
-      ? {
-          id: `msg-a-${Date.now() + 1}`,
-          role: 'agent',
-          timestamp: `刚刚 ${nowLabel}`,
-          content: `${lockPrefix}${matchedLens.replySummary}`,
-          steps: [
-            {
-              id: `st-${Date.now()}`,
-              label: `加载 ${matchedLens.label} 分析规则并同步画布锁定状态`,
-              status: 'done',
-              meta: isFreeChat
-                ? mountedCollection
-                  ? `临时挂载 · ${mountedCollection.name}`
-                  : '全局自由探索'
-                : `${cards.length} 篇文献 · ${tensionRows.length} 组张力`,
-              details: [
-                isFreeChat
-                  ? `自由对话模式：跨库调用 ${matchedLens.label}`
-                  : `当前聚焦问题：${coreQuestion}`,
-                syncHintParts.length > 0
-                  ? `人工锁定上下文：${syncHintParts.join('；')}`
-                  : '比对北美独立承包商样本与中国专送站点组织中介差异'
-              ]
-            }
-          ],
-          depositable: {
-            cardTitle: matchedLens.depositCardTitle,
-            cardAnswer: matchedLens.depositCardAnswer,
-            conceptTerm: matchedLens.depositConceptTerm,
-            conceptDef: matchedLens.depositConceptDef
-          }
-        }
-      : isFreeChat
-        ? {
-            id: `msg-a-${Date.now() + 1}`,
-            role: 'agent',
-            timestamp: `刚刚 ${nowLabel}`,
-            content: `${
-              mountedCollection
-                ? `已临时挂载「${mountedCollection.name}」（${mountedCollection.paperCount} 篇文献）进行自由探索检索：`
-                : '已在全局自由探索模式下为您梳理思路（不绑定特定研究框架）：'
-            }${
-              trimmed.includes('@')
-                ? '结合您引用的跨库文献与概念锚点，建议先界定核心自变量在不同制度契约下的作用边界，再通过比较表对比实证差异。'
-                : `围绕“${trimmed.slice(0, 26)}${trimmed.length > 26 ? '…' : ''}”，您可以先从「概念界定张力」与「经验场域边界」两个维度展开头脑风暴。`
-            } 若该思路逐渐成熟，点击右上角「归入课题」即可一键升格为正式研究课题，或点击「打开研究画布」生成概念草图与对照表。`,
-            steps: [
-              {
-                id: `st-${Date.now()}`,
-                label: mountedCollection
-                  ? `跨库检索临时挂载文献集「${mountedCollection.name}」`
-                  : '执行无课题束缚的开放式学术推演与跨库检索',
-                status: 'done',
-                meta: mountedCollection
-                  ? `${mountedCollection.paperCount} 篇文献`
-                  : '自由探索模式',
-                details: [
-                  `支持随时 @ 引用全库 ${cards.length + allCollectionExtraPapers.length} 篇文献与 ${wikiEntries.length} 个概念词条`,
-                  '支持按需呼出临时画布预览表格或升格为正式课题'
-                ]
-              }
-            ],
-            depositable: {
-              cardTitle: `自由探索草图：${trimmed.slice(0, 18)}${trimmed.length > 18 ? '…' : ''}`,
-              cardAnswer: `基于自由对话梳理的核心观察：围绕“${trimmed.slice(0, 32)}”需同步检验制度中介与测量操作化边界。`,
-              conceptTerm: '自由探索构念锚点',
-              conceptDef: `提炼自自由对话「${activeThread.title}」的待检验社会学构念，升格为课题后可自动接入图谱与张力矩阵。`
-            }
-          }
-        : {
-            id: `msg-a-${Date.now() + 1}`,
-            role: 'agent',
-            timestamp: `刚刚 ${nowLabel}`,
-            content: `${lockPrefix}已结合「${activeTopicMeta.title}」实时画布状态（${cards.length} 篇文献卡片、${wikiEntries.length} 个概念词条与 ${tensionRows.length} 组张力比较）完成检索：${
-              revisedConcepts[0]
-                ? `针对您修订的概念「${revisedConcepts[0].term}」（${revisedConcepts[0].definition.slice(0, 42)}…），`
-                : ''
-            }陈龙（2020）与 Rosenblat & Stark（2016）的核心分歧在于“是否存在实体站点组织中介”，孙萍（2019）则补充了骑手微信群互助对局部时间自主权的争夺。您可以随时在右侧画布精修任意节点或段落。`,
-            steps: [
-              {
-                id: `st-${Date.now()}`,
-                label: '同步实时画布结构与人类锁定修订版本',
-                status: 'done',
-                meta: `已校验 ${cards.length} 篇文献`,
-                details: [
-                  `核心研究问题：${coreQuestion}`,
-                  syncHintParts.length > 0
-                    ? `已锁定优先规则：${syncHintParts.join('；')}`
-                    : '保留跨情境外推边界警示'
-                ]
-              }
-            ],
-            depositable: {
-              cardTitle: `支线洞察：${trimmed.slice(0, 16)}${trimmed.length > 16 ? '…' : ''}`,
-              cardAnswer:
-                '算法控制机制与劳动者自主性并非非此即彼，而是受雇佣转包层级与城市订单聚集度共同调节的条件性结构。',
-              conceptTerm: '条件性自主空间',
-              conceptDef:
-                '在平台技术控制与线下转包规训交织下，随商圈密度与社群网络波动的局部自主边界。'
-            }
-          };
-
-    const cleanTitle = trimmed
-      .replace(/@\S+/g, '')
-      .replace(/[？?。！!]/g, '')
-      .slice(0, 14)
-      .trim();
-    const autoTitle = matchedLens
-      ? `${matchedLens.label.replace('@', '')}专项追问`
-      : cleanTitle.length >= 14
-        ? `${cleanTitle}…`
-        : cleanTitle || (isFreeChat ? '自由学术探索' : '专题文献探讨');
-
-    appendMessagesToActiveThread([userMsg, agentMsg], autoTitle);
+    const lens = AGENT_LENSES.find(l => trimmed === l.label);
+    const reply = direct ?? (lens && sampleTopic ? '预设分析示例 · ' + lens.replySummary :
+      '演示模式下暂时无法回答这个问题。请选择 @ 文献查询年份、方法或观点，或点击「单篇精读」和「比较各篇论证」。未执行外部检索。');
+    const id = crypto.randomUUID();
+    appendMessagesToActiveThread([
+      {id:id+'-q',role:'user',timestamp:nowLabel,content:trimmed},
+      {id,role:'agent',timestamp:nowLabel,content:reply}
+    ],trimmed.slice(0,18));
     setPromptInput('');
     setMentionQuery(null);
   };
@@ -2452,7 +2270,10 @@ export default function App() {
     let answerText = '';
     let actionBadge: string | undefined;
 
-    if (!sampleTopic) {
+    const direct = localAnswer(trimmed, chatCards, currentFigure?.paperIds);
+    if (direct) {
+      answerText = direct;
+    } else if (!sampleTopic) {
       answerText = '当前画布有 ' + cards.length + ' 篇文献、' + tensionRows.length +
         ' 组对比。可从全景选择文献，再将对比写入本课题的综述。';
     } else if (
@@ -2480,8 +2301,9 @@ export default function App() {
         '已定位至长篇综述画布。您可以点击右上角「结构拆解模式」检查四步论证标签，或点击任意蓝标引文在右侧同步核验原文证据。';
       actionBadge = '已就绪 · 综述核验';
     } else if (trimmed.includes('边界') || trimmed.includes('张力')) {
-      answerText = `基于当前画布 ${tensionRows.length} 组张力比较与 ${cards.length} 篇文献：中国专送骑手受线下站点/站长组织中介与超额奖励机制双重约束，而北美样本呈现去站点化的纯算法信息不对称。建议在综述中将该差异明确限定为「雇佣层级调节效应」。`;
-      actionBadge = `已检索 ${tensionRows.length} 组张力`;
+      setWorkspaceView('matrix');
+      answerText = '已打开张力矩阵。请选中具体的比较关系，查看两侧论点及适用边界。';
+      actionBadge = '已打开矩阵';
     } else if (trimmed.includes('综述') || trimmed.includes('扩写')) {
       setWorkspaceView('synthesis');
       answerText =
@@ -2493,8 +2315,7 @@ export default function App() {
         '已为您切换至概念与文献演化图谱视图。您可以使用右下角「适应屏幕」一键框选全图，或拖动右下角鹰眼地图浏览全局关系。';
       actionBadge = '已切换至概念图谱';
     } else {
-      answerText = `已读取当前全局画布上下文（${cards.length} 篇文献卡片、${wikiEntries.length} 个概念锚点、${tensionRows.length} 组张力比较）：围绕「${trimmed.slice(0, 22)}${trimmed.length > 22 ? '…' : ''}」，建议先通过图谱「条件性成立」连线显影中西方制度边界，再回到长篇综述的对应章节直接锁定修订。`;
-      actionBadge = '已同步至对话线程';
+      answerText = '演示模式暂不支持此请求。可以打开图谱、张力矩阵或综述，也可以查询文献年份。';
     }
 
     const userMsg: AgentMessage = {
@@ -2560,9 +2381,9 @@ export default function App() {
 
   const handleExportThread = () => {
     const lines: string[] = [
-      `# ${activeTopicMeta.title} — ${activeThread.title}`,
+      `# ${isFreeChat ? '自由探索' : activeTopicMeta.title} — ${activeThread.title}`,
       `> 核心研究问题：${coreQuestion}`,
-      `> 挂载文献集：${activeTopicMeta.collectionName} (${activeTopicMeta.paperCount}篇)`,
+      `> 挂载文献集：${scopeCollection?.name ?? (isFreeChat ? '全库' : '当前课题')} (${chatCards.length}篇)`,
       '',
       ...messages.map(
         (m) =>
@@ -3355,7 +3176,7 @@ export default function App() {
               )}
               topics={topics}
               activeTopicTitle={activeTopicMeta.title}
-              collections={collections}
+              collections={collections.map(c => ({...c, paperCount:byCollection.get(c.id)?.length ?? 0}))}
               selectedCollectionId={selectedCollectionId}
               cards={inAlbum ? albumRows : libraryCards}
               litNodes={litNodes}
@@ -3473,7 +3294,7 @@ export default function App() {
                                   >
                                     <span className="truncate">{col.name}</span>
                                     <span className="shrink-0 font-mono text-[10.5px] tabular-nums text-[#9CA3AF]">
-                                      {col.paperCount} 篇
+                                      {byCollection.get(col.id)?.length ?? 0} 篇
                                     </span>
                                   </button>
                                 );
@@ -3633,7 +3454,7 @@ export default function App() {
                       >
                         {activeTopicMeta.collectionName} (
                         <span className="tabular-nums">
-                          {activeTopicMeta.paperCount}
+                          {chatCards.length}
                         </span>
                         篇)
                       </button>
@@ -3766,7 +3587,7 @@ export default function App() {
                             {isFreeChat
                               ? mountedCollection
                                 ? `已临时挂载「${mountedCollection.name}」· 支持开放式脑暴或输入 @ 引用文献`
-                                : '未绑定特定研究课题 · 支持选题脑暴、段落润色、方法论诊断与跨库 @ 引用'
+                                : '未绑定特定研究课题 · 可通过 @ 引用全库文献'
                               : `已挂载「${activeTopicMeta.collectionName}」· 在下方直接提问，或输入 @ 引用文献与分析视角`}
                           </p>
                         </div>
@@ -4000,7 +3821,7 @@ export default function App() {
 
                       <div className="mt-2 flex items-center justify-between gap-2">
                         <span className="text-[11px] text-[#9CA3AF]">
-                          @ 引用文献或概念 · 原型演示
+                          演示模式 · 仅查询当前资料，@ 选择文献
                         </span>
                         <button
                           type="button"
@@ -4289,6 +4110,7 @@ export default function App() {
                   <div key={draftScope} className="contents">
                     <CanvasPage current={workspaceView} view="panorama">
                       <PanoramaAnswersTab
+                        collectionSize={chatCards.length}
                         onOpenComparison={() => handleOpenCollections(scopeCollection?.id)}
                         key={activeSubQuestion}
                         coreQuestion={coreQuestion}
@@ -4619,7 +4441,7 @@ export default function App() {
                 >
                   {collections.map((c) => (
                     <option key={c.id} value={c.name}>
-                      {c.name}（{c.paperCount} 篇）
+                      {c.name}（{byCollection.get(c.id)?.length ?? 0} 篇）
                     </option>
                   ))}
                 </select>

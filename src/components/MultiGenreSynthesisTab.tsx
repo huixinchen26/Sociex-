@@ -1,3 +1,4 @@
+import { modelResponse, useModelService } from '../utils/backend';
 import { EvidenceArea, PassageButton } from './PassageEvidence';
 import { EmbeddedDiff } from './LiteratureDiffBlock';
 import { compareCard, type LiteratureDiff } from '../data/literatureDiff';
@@ -230,6 +231,8 @@ export function MultiGenreSynthesisTab({
   onAddNote,
   onNotifySync
 }: MultiGenreSynthesisTabProps) {
+  const online = useModelService();
+  const offlineHint = '演示模式 · AI 生成与扩写未连接，可手动编辑、引用和导出。';
   const [lengthTier, setLengthTier] = useState<ReviewLengthTier>('standard');
   const [injectEvidence, setInjectEvidence] = useState<boolean>(true);
 
@@ -370,6 +373,7 @@ export function MultiGenreSynthesisTab({
   };
 
   const handleGenerateManuscript = async () => {
+    if (!online) return;
     setIsGenerating(true);
     setErrorMessage(null);
     setRetryAction(null);
@@ -381,7 +385,7 @@ export function MultiGenreSynthesisTab({
         body: JSON.stringify(buildApiContextPayload())
       });
 
-      const data = (await response.json()) as {
+      const data = (await modelResponse(response)) as {
         sections?: SynthesisSection[];
         error?: string;
       };
@@ -501,6 +505,7 @@ export function MultiGenreSynthesisTab({
     setRetryAction(null);
 
     try {
+      if (!online) return;
       const response = await fetch('/api/synthesis/expand', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -512,7 +517,7 @@ export function MultiGenreSynthesisTab({
         })
       });
 
-      const data = (await response.json()) as {
+      const data = (await modelResponse(response)) as {
         expandedContent?: string;
         citationIds?: string[];
         addedSummary?: string;
@@ -652,7 +657,9 @@ export function MultiGenreSynthesisTab({
     try {
       await navigator.clipboard.writeText(fullMd);
     } catch {
-      // ignore clipboard errors in restricted environments
+      setRetryAction(null);
+      setErrorMessage('复制失败，请允许剪贴板访问或使用导出。');
+      return;
     }
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
@@ -962,6 +969,37 @@ export function MultiGenreSynthesisTab({
   return (
     <div ref={studioRef} className={'rc-manuscript' + (isFullscreen ? ' rc-wide' : '')}>
       <div className="rc-intro"><div><h2>综述草稿</h2><p>{activeMeta.label} · {totalCharCount.toLocaleString()} 字</p></div></div>
+      {activeManuscript.source === 'preset' && activeManuscript.generatedAt && <p className="text-xs text-stone-500">{activeManuscript.generatedAt}</p>}
+      {!online && <p role="status" className="my-2 text-xs leading-5 text-stone-600">{offlineHint}</p>}
+        {errorMessage && (
+          <div
+            role="alert"
+            className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-900"
+          >
+            <div className="flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
+              <span>{errorMessage}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              {retryAction && (
+                <button
+                  type="button"
+                  onClick={() => retryAction()}
+                  className="rounded-md border border-rose-300 bg-white px-2.5 py-1 text-[11px] font-medium text-rose-700 hover:bg-rose-100 whitespace-nowrap"
+                >
+                  重试
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setErrorMessage(null)}
+                className="text-[11px] text-rose-700 hover:underline whitespace-nowrap"
+              >
+                关闭
+              </button>
+            </div>
+          </div>
+        )}
       <details className="rc-writing-settings"><summary>写作设置与导出</summary>
       {/* 1. Review Typology Selector */}
       <div className="rounded-xl border border-[#E7E3DA] bg-white p-3.5">
@@ -1064,7 +1102,7 @@ export function MultiGenreSynthesisTab({
           <button
             type="button"
             onClick={handleGenerateManuscript}
-            disabled={isGenerating}
+            disabled={!online || isGenerating} title={online ? undefined : offlineHint}
             className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#4F46E5] px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-indigo-700 disabled:opacity-60 whitespace-nowrap"
           >
             {isGenerating ? (
@@ -1112,46 +1150,18 @@ export function MultiGenreSynthesisTab({
             </span>
             <span aria-hidden="true">·</span>
             <span className="tabular-nums">
-              {bibliographyList.length} 篇引用文献
+              {bibliographyList.length} 条已列入参考文献（不含待核摘要）
             </span>
           </div>
         </div>
 
-        {hasPendingConfigChange && !isGenerating && (
+        {online && hasPendingConfigChange && !isGenerating && (
           <div className="mt-2.5 rounded-lg bg-[#EEF2FF]/70 px-3 py-2 text-[11px] text-[#4F46E5]">
             篇幅或证据开关已调整，点击「应用新参数并重新生成」即可调用 Gemini 后端按新深度重写全稿。
           </div>
         )}
 
-        {errorMessage && (
-          <div
-            role="alert"
-            className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-900"
-          >
-            <div className="flex items-center gap-2">
-              <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
-              <span>{errorMessage}</span>
-            </div>
-            <div className="flex items-center gap-2">
-              {retryAction && (
-                <button
-                  type="button"
-                  onClick={() => retryAction()}
-                  className="rounded-md border border-rose-300 bg-white px-2.5 py-1 text-[11px] font-medium text-rose-700 hover:bg-rose-100 whitespace-nowrap"
-                >
-                  重试
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setErrorMessage(null)}
-                className="text-[11px] text-rose-700 hover:underline whitespace-nowrap"
-              >
-                关闭
-              </button>
-            </div>
-          </div>
-        )}
+
       </div>
 
       <div className="rc-export-actions">
@@ -1514,7 +1524,7 @@ export function MultiGenreSynthesisTab({
                                 )}
                                 <button
                                   type="button"
-                                  disabled={isBusy || !!expandingKey}
+                                  disabled={!online || isBusy || !!expandingKey} title={online ? undefined : offlineHint}
                                   onClick={() =>
                                     handleExpandParagraph(
                                       sec.id,
@@ -1534,7 +1544,7 @@ export function MultiGenreSynthesisTab({
                                 </button>
                                 <button
                                   type="button"
-                                  disabled={isBusy || !!expandingKey}
+                                  disabled={!online || isBusy || !!expandingKey} title={online ? undefined : offlineHint}
                                   onClick={() =>
                                     handleExpandParagraph(
                                       sec.id,
@@ -1712,7 +1722,7 @@ export function MultiGenreSynthesisTab({
                               </button>
                               <button
                                 type="button"
-                                disabled={isBusy || !!expandingKey}
+                                disabled={!online || isBusy || !!expandingKey} title={online ? undefined : offlineHint}
                                 onClick={() =>
                                   handleExpandParagraph(
                                     sec.id,
@@ -1727,7 +1737,7 @@ export function MultiGenreSynthesisTab({
                               </button>
                               <button
                                 type="button"
-                                disabled={isBusy || !!expandingKey}
+                                disabled={!online || isBusy || !!expandingKey} title={online ? undefined : offlineHint}
                                 onClick={() =>
                                   handleExpandParagraph(
                                     sec.id,

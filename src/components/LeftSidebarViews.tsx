@@ -32,7 +32,7 @@ interface LeftSidebarViewsProps {
   view: SidebarMacroView;
   topics: TopicConfig[];
   activeTopicTitle: string;
-  collections: CollectionAlbum[];
+  collections: (CollectionAlbum & {paperCount: number})[];
   selectedCollectionId: string | null;
   comparisonTable?: ReactNode;
   cards: LiteratureCard[];
@@ -199,9 +199,8 @@ export function LeftSidebarViews({
 
   const collectionCoreCards = useMemo(() => {
     if (!activeCollection) return [];
-    const matched = cards.filter((c) =>
-      activeCollection.cardIds.includes(c.id)
-    );
+    // The selected album receives the same canonical rows for every layout.
+    const matched = cards;
     const q = paperQuery.trim().toLowerCase();
     if (!q) return matched;
     return matched.filter(
@@ -212,19 +211,6 @@ export function LeftSidebarViews({
         c.oneLineAnswer.toLowerCase().includes(q)
     );
   }, [activeCollection, cards, paperQuery]);
-
-  const collectionExtraPapers = useMemo(() => {
-    if (!activeCollection) return [];
-    const q = paperQuery.trim().toLowerCase();
-    if (!q) return activeCollection.extraPapers;
-    return activeCollection.extraPapers.filter(
-      (p) =>
-        p.title.toLowerCase().includes(q) ||
-        p.authorsYearShort.toLowerCase().includes(q) ||
-        p.field.toLowerCase().includes(q) ||
-        p.oneLineSummary.toLowerCase().includes(q)
-    );
-  }, [activeCollection, paperQuery]);
 
   const collectionPaperItems = useMemo(() => {
     const coreItems = collectionCoreCards.map((card) => {
@@ -257,39 +243,12 @@ export function LeftSidebarViews({
         field: card.basis.field,
         authorAndMethod: `${card.authorsYearShort.replace(/,\s*\d{4}.*$/, '')} · ${card.basis.method}`,
         summary: card.oneLineAnswer,
-        statusBadge
+        statusBadge: card.summaryOnly ? {label:'示例摘要 · 待核对', tone:'neutral' as const} : statusBadge
       };
     });
 
-    const extraItems = collectionExtraPapers.map((paper) => {
-      const resolvedId = paper.traceTargetId || paper.id;
-      const edited = cards.find(c=>c.id===resolvedId);
-      const isInGraph = litNodes.some(
-        (n) =>
-          n.traceTargetId === resolvedId ||
-          n.authorsYear === paper.authorsYearShort
-      );
-      const statusBadge = isInGraph
-        ? { label: '已纳入图谱', tone: 'emerald' as const }
-        : { label: '专题文献', tone: 'neutral' as const };
-
-      return {
-        id: paper.id,
-        readerPaperId: resolvedId,
-        traceId: paper.traceTargetId,
-        title: paper.title,
-        journalYear: `${paper.journal} · ${paper.year.split('·')[0].trim()}`,
-        pages: paper.year,
-        authorsYearShort: paper.authorsYearShort,
-        field: edited?.basis.field ?? paper.field,
-        authorAndMethod: `${paper.authorsYearShort.replace(/,\s*\d{4}.*$/, '')} · ${edited?.basis.method ?? paper.method}`,
-        summary: edited?.oneLineAnswer ?? paper.oneLineSummary,
-        statusBadge
-      };
-    });
-
-    return [...coreItems, ...extraItems];
-  }, [collectionCoreCards, collectionExtraPapers, litNodes, stances, cards]);
+    return coreItems;
+  }, [collectionCoreCards, litNodes, stances]);
 
   const showCollectionToast = (msg: string) => {
     setCollectionToast(msg);
@@ -556,7 +515,7 @@ export function LeftSidebarViews({
                             </div>
                           </div>
                           <span className="shrink-0 font-mono text-xs tabular-nums text-[#6B7280]">
-                            {col.cardIds.length + col.extraPapers.length} 条可比较
+                            {col.paperCount} 条可比较
                           </span>
                         </button>
                       ))}
@@ -672,7 +631,7 @@ export function LeftSidebarViews({
                               </span>
                             </button>
                             <span className="shrink-0 font-mono text-xs tabular-nums text-[#6B7280]">
-                              {col.cardIds.length + col.extraPapers.length} 条可比较
+                              {col.paperCount} 条可比较
                             </span>
                           </div>
 

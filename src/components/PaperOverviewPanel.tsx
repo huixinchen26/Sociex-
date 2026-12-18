@@ -21,6 +21,7 @@ import {
 
 interface PaperOverviewPanelProps {
   profile: PaperOverviewProfile;
+  hasPdf: boolean;
   activeTopicTitle: string;
   isInTopicGraph: boolean;
   onOpenPdfMode: () => void;
@@ -44,7 +45,7 @@ const DIMENSION_TABS: {
 ];
 
 export function PaperOverviewPanel({
-  profile,
+  profile, hasPdf,
   activeTopicTitle,
   isInTopicGraph,
   onOpenPdfMode,
@@ -271,7 +272,7 @@ export function PaperOverviewPanel({
               className="inline-flex items-center gap-2 rounded-lg bg-[#18181B] px-4 py-2 text-xs font-medium text-[#FAF9F6] transition-colors hover:bg-zinc-800 whitespace-nowrap"
             >
               <BookOpen className="h-3.5 w-3.5" />
-              <span>打开 PDF 原文精读（含多模态框选）</span>
+              <span>{hasPdf ? '打开 PDF 原文精读' : '查看来源与核对状态'}</span>
             </button>
 
             <button
@@ -316,7 +317,7 @@ export function PaperOverviewPanel({
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <h2 className="font-serif-academic text-sm font-bold text-[#18181B]">
-                文献摘要（Abstract）
+                {hasPdf ? '文档开头节选' : '卡片概述 · 待核对'}
               </h2>
               <span className="text-[11px] text-[#78716C]">
                 · {profile.methodSummary}
@@ -333,7 +334,7 @@ export function PaperOverviewPanel({
               }`}
             >
               <Languages className="h-3.5 w-3.5" />
-              <span>{showZhAbstract ? '查看原文摘要' : '切换中文翻译'}</span>
+              <span>{showZhAbstract ? '查看概述' : '显示研究背景'}</span>
             </button>
           </div>
 

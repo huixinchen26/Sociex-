@@ -67,6 +67,7 @@ export interface DepositedAnswerCard {
 }
 
 interface PanoramaAnswersTabProps {
+  collectionSize?: number;
   onOpenComparison?: () => void;
   onRead?: (id: string) => void;
   graphIds?: Set<string>;
@@ -112,6 +113,7 @@ type EditableCardField = 'argument' | 'oneLineAnswer' | 'field' | 'method' | 'wa
 
 export function PanoramaAnswersTab({
   coreQuestion,
+  collectionSize,
   onOpenComparison,
   onRead,
   graphIds,
@@ -163,9 +165,9 @@ export function PanoramaAnswersTab({
   const [createOpen, setCreateOpen] = useState<boolean>(false);
   const [newAuthors, setNewAuthors] = useState<string>('');
   const [newTitle, setNewTitle] = useState<string>('');
-  const [newJournal, setNewJournal] = useState<string>('《社会学研究》');
-  const [newYear, setNewYear] = useState<string>('2024年第3期');
-  const [newPages, setNewPages] = useState<string>('p. 42–65');
+  const [newJournal, setNewJournal] = useState<string>('');
+  const [newYear, setNewYear] = useState<string>('');
+  const [newPages, setNewPages] = useState<string>('');
   const [newPath, setNewPath] = useState<ExplanationPathId>('path-org');
   const [newAnswer, setNewAnswer] = useState<string>('');
   const [newField, setNewField] = useState<string>('');
@@ -237,19 +239,22 @@ export function PanoramaAnswersTab({
     if (view.filter || view.only.length || query) clearFilters();
     onCreateCard({
       authors: newAuthors.trim(),
-      title: newTitle.trim() || `${newAuthors.trim()} 相关实证研究`,
-      journal: newJournal.trim() || '学术期刊',
-      year: newYear.trim() || '2024',
-      pages: newPages.trim() || 'p. 1–20',
+      title: newTitle.trim() || '题名待补充',
+      journal: newJournal.trim() || '期刊待补充',
+      year: newYear.trim() || '年份待补充',
+      pages: newPages.trim() || '页码待核对',
       explanationPath: newPath,
       oneLineAnswer: newAnswer.trim(),
       field: newField.trim() || '待补充经验场域',
-      method: newMethod.trim() || '质性/混合研究方法',
-      coreConcept: newConcept.trim() || '制度边界',
+      method: newMethod.trim() || '方法待补充',
+      coreConcept: newConcept.trim() || '概念待补充',
       crossContextWarning: newWarning.trim() || undefined,
     });
     setNewAuthors('');
     setNewTitle('');
+    setNewJournal('');
+    setNewYear('');
+    setNewPages('');
     setNewAnswer('');
     setNewField('');
     setNewMethod('');
@@ -413,7 +418,7 @@ export function PanoramaAnswersTab({
           <button onClick={() => onOpenTrace(card.id)}>
             摘录与批注 ({(notesByCard[card.id] || []).length})
           </button>
-          {onRead && <button onClick={() => onRead(card.id)}>PDF 精读</button>}
+          {onRead && <button onClick={() => onRead(card.id)}>查看来源</button>}
           {(!graphIds || graphIds.has(card.graphNodeId)) && (
             <button onClick={() => onLocateInGraph(card.graphNodeId)}>在图谱中定位</button>
           )}
@@ -816,7 +821,7 @@ export function PanoramaAnswersTab({
             <div>
               <h2>文献全景</h2>
               <p>
-                {activeSubMeta?.label} <span>·</span> {visibleCards.length} 篇文献
+                {activeSubMeta?.label} <span>·</span> {visibleCards.length} 张回答卡{collectionSize !== undefined && " · 文献范围 " + collectionSize + " 篇"}
               </p>
             </div>
             <button className="rc-quiet text-indigo-600 shrink-0" onClick={onOpenComparison}>

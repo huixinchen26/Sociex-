@@ -335,6 +335,11 @@ async function startServer() {
   const app = express();
   app.use(express.json({ limit: '15mb' }));
 
+  app.get('/api/capabilities', (_req, res) => {
+    const key = process.env.GEMINI_API_KEY?.trim();
+    res.set('Cache-Control', 'no-store').json({ model: !!key && key !== 'MY_GEMINI_API_KEY' });
+  });
+
   app.post('/api/synthesis/generate', async (req, res) => {
     try {
       const {

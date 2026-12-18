@@ -246,7 +246,7 @@ export function TraceDrawer({
                   className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] font-medium text-[#9A3412] transition-colors hover:bg-[#FEF3C7]/60 whitespace-nowrap"
                 >
                   <ArrowUpRight className="h-3.5 w-3.5" />
-                  <span>{card?.summaryOnly ? '查看示例摘要' : '在阅读空间打开文献'}</span>
+                  <span>在阅读空间打开文献</span>
                 </button>
               )}
 

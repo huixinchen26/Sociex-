@@ -41,7 +41,7 @@ export function DiffPanel({diff, onClose, onAdopt, adopted, onViewDraft, closeBu
         {side.evidence ? <div className="rc-side-evidence">
           <PassageButton passage={side.evidence}/>
           {side.needsReview && <small>论断已改 · 需重新核对</small>}
-        </div> : <blockquote><cite>待补原文 · {side.evidenceLabel} · {side.page}</cite>{side.excerpt}</blockquote>}
+        </div> : <blockquote><cite>{side.page.includes('待核对') ? '暂无可核对的原文定位' : side.evidenceLabel + ' · ' + side.page}</cite>{side.excerpt}</blockquote>}
       </div>)}
     </div></EvidenceArea>
     <footer>

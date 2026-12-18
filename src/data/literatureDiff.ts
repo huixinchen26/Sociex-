@@ -49,16 +49,14 @@ function buildDiff(leftCard: Source, rightCard: Source, row?: TensionRow): Liter
   const localized = left.id === northAmerica && right.id === china && (!row || row.id === 't1');
   if (row && (!leftCard.humanEdited || row.humanEdited)) left.claim = row.leftSummary;
   if (row && (!rightCard.humanEdited || row.humanEdited)) right.claim = row.rightSummary;
-  if (localized) {
-    for (const [side, passage] of [[left, uberPassage], [right, riderPassage]] as const) {
-      side.evidence = passage;
-      side.page = passage.locator;
-      side.excerpt = passage.quote;
-      side.evidenceLabel = '原文节选';
-      side.needsReview = side.claim !== passage.claim;
-    }
-    left.field = '北美网约车司机';
-    right.field = '中国外卖团队骑手';
+  for (const side of [left, right]) {
+    const passage = [uberPassage, riderPassage].find(p => p.paperId === side.id);
+    if (!passage) continue;
+    side.evidence = passage;
+    side.page = passage.locator;
+    side.excerpt = passage.quote;
+    side.evidenceLabel = '原文节选';
+    side.needsReview = side.claim !== passage.claim;
   }
   return {
     id: row ? 'row-' + row.id : [left.id, right.id].join('--'),

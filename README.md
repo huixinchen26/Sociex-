@@ -20,7 +20,7 @@ Sociex 是一款面向社会科学文献综述的研究工作台原型。围绕�
 
 还可以在「图谱」连接文献与概念，在「矩阵」修订研究之间的关系，或在「综述」切换理论谱系、学术争议、方法检视、研究缺口四种写法。
 
-**材料边界。** 默认课题的卡片、图谱、精读副本和初始综述均为预置示例。主对话按本地规则回应，界面中的 Zotero 标签不代表已连接个人文献库。上例有两处预设原文定位，其他标有「待核对」或「暂无原文」的材料须另查原文。当前改动保存在会话内，刷新前请导出。
+**材料边界。** 默认课题的卡片、图谱和初始综述均为预置示例。主对话按当前资料范围回答年份、研究方法、观点等问题，并支持示例图解。未发送草稿按对话隔离，界面中的 Zotero 标签不代表已连接个人文献库。上例有两处预设原文定位，其他标有「待核对」或「暂无原文」的材料须另查原文。当前改动保存在会话内，刷新前请导出。
 
 **后续方向。** 将段落级溯源扩展到用户导入的论文，支持跨会话保存课题和真实文献库同步。
 
@@ -40,7 +40,7 @@ The interface is in Chinese. Open the [demo](https://huixinchen26.github.io/Soci
 
 Use **图谱** to connect papers and concepts, **矩阵** to revise comparisons, and **综述** to switch between four review structures covering theoretical lineages, debates, methods and research gaps.
 
-**Evidence limits.** The sample cards, graph, reading copies and initial drafts are bundled examples. Main chat replies use local rules. Zotero labels refer to sample collections. Only the featured pair has the two passage links shown above. Check summaries and unverified excerpts against the originals. Export edits before refreshing.
+**Evidence limits.** The sample cards, graph and initial drafts are bundled examples. Main chat replies use local rules. Zotero labels refer to sample collections. Only the featured pair has the two passage links shown above. Check summaries and unverified excerpts against the originals. Export edits before refreshing.
 
 **Future work.** Extend passage tracing to imported papers, save projects across sessions and connect external reference libraries.
 
@@ -50,7 +50,7 @@ Use **图谱** to connect papers and concepts, **矩阵** to revise comparisons,
 
 | 模式 / Mode | 可用功能 / What to expect |
 | --- | --- |
-| GitHub Pages · `npm run preview` | 静态前端。可比较、编辑、导出及本地阅读 PDF。无 Express API。 / Static UI with comparison, editing, export and local PDF reading. No Express API. |
+| GitHub Pages · `npm run preview` | 静态前端。可比较、编辑、导出及本地阅读 PDF。无 Express API，生成、扩写及多模态问答不可用。 / Static UI with comparison, editing, export and local PDF reading. No Express API. |
 | Express · 无密钥 / No key | 同一前端和四个 API。有效请求会收到缺少密钥的 503 提示。 / Same UI and four routes. Valid requests return 503 when the key is missing. |
 | Express · 已配置 / Configured | 可请求 Gemini 生成或扩写综述、回答精读问题、分析框选区域。 / Gemini requests for drafting, expansion, paper Q&A and region analysis require model access and quota. |
 

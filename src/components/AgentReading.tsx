@@ -1,3 +1,4 @@
+import { namedCards } from '../data/localAnswers';
 import { useRef, useState, type ReactNode } from 'react';
 import { Bookmark, BookOpen, Check, Copy, FileText, GitFork,
   Layers, ListFilter, Maximize2, MessageSquare, NotebookPen, Pencil, Quote,
@@ -99,19 +100,19 @@ export function readingExample(): ChatFigure {
 }
 export function interpretPrompt(q:string, cards:LiteratureCard[], previous?:ChatFigure):ChatFigure|undefined {
   if(previous && !previous.paperIds.every(id=>cards.some(c=>c.id===id))) previous=undefined;
-  const explicit = cards.filter(c=>q.includes(c.authorsYearShort)||q.includes(c.title)||
-    (c.authors.length>=2&&q.includes(c.authors))||(c.id===uberPassage.paperId&&/Rosenblat|Uber/i.test(q)));
+  const explicit = namedCards(q,cards);
   const example=/王钰文|王茂福|躺平何以发生|分型与逻辑/.test(q);
   const detail=/局限|推论边界|不能推断|证据边界/.test(q)?'limit':/原文|回查|核对|依据|证据/.test(q)?'evidence':undefined;
   const comparing=/比较|对比|对照|跨篇|分歧/.test(q);
   const reading=/精读|导读|读一下|读这篇|帮我读|画出|梳理|论证图|论证路径|图解/.test(q);
   let fig:ChatFigure|undefined;
   if(example) fig=readingExample();
-  else if(comparing||explicit.length>1)fig=comparisonFigure(explicit.length>1?explicit:cards);
+  else if(explicit.length>1 && (comparing||reading||detail||/论断|分别/.test(q)))fig=comparisonFigure(explicit);
+  else if(comparing && !explicit.length && /当前文献|所有文献|全部文献|各篇|这几篇/.test(q)) fig=comparisonFigure(cards);
   else if(explicit.length===1 && (reading||detail||/论证|如何解释/.test(q))) fig=paperFigure(explicit[0]);
-  else if(previous && (detail||/这一步|这个节点|这个观点|为什么|为何|怎么理解|如何解释/.test(q)||
+  else if(!explicit.length && previous && (detail && /这一步|这个|上述|上面|该文|这篇|推论边界/.test(q)||/这一步|这个节点|这个观点|^为什么[？?]?$|^怎么理解[？?]?$/.test(q)||
     previous.points.some(p=>q.includes(p.label))||(reading&&(previous.example||previous.paperIds.length===1)))) fig=previous;
-  else if(reading&&cards.length) fig=paperFigure(cards[0]);
+  else if(reading && cards.length===1 && /这篇|当前文献/.test(q)) fig=paperFigure(cards[0]);
   if(!fig)return;
   const point=fig.points.findIndex(p=>q.includes(p.label));
   return {...fig,node:point>=0?point:fig.node,detail};

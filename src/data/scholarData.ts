@@ -225,7 +225,6 @@ export interface TopicConfig {
   defaultQuestion: string;
   defaultScope: string;
   collectionName: string;
-  paperCount: number;
 }
 
 export interface CollectionExtraPaper {
@@ -247,7 +246,6 @@ export interface CollectionAlbum {
   scope: 'private' | 'shared';
   ownerLabel?: string;
   description: string;
-  paperCount: number;
   updatedAt: string;
   linkedTopicId: string;
   linkedTopicTitle: string;
@@ -566,13 +564,14 @@ export const LITERATURE_CARDS: LiteratureCard[] = [
   },
   {
     id: 'card-sun-2019',
+    summaryOnly: true,
     citationIndex: 3,
     title: '“算法逻辑”下的数字劳动：一项对平台经济下外卖送餐员的研究',
     authors: '孙萍',
     authorsYearShort: '孙萍, 2019',
     journal: '《思想战线》',
     year: '2019年第6期',
-    pages: 'p. 50–57',
+    pages: '页码待核对',
     explanationPath: 'path-resist',
     subQuestions: ['q3'],
     graphNodeId: 'lit-sun',
@@ -600,14 +599,7 @@ export const LITERATURE_CARDS: LiteratureCard[] = [
       { text: '算法制造“逆向透明”焦虑，骑手则借非正式社群互助与经验试探消解部分技术垄断。' }
     ],
     sourceExcerpt: {
-      page: 'p. 54–55',
-      precisePage: 'p. 54',
-      quote:
-        '“骑手在日常配送中并非单向承受算法压力，而是通过卡点报备、经验试探与非正式社群互助，持续开展针对系统规则的‘逆向算法实践’。”',
-      highlightPhrases: ['卡点报备、经验试探', '非正式社群互助', '逆向算法实践'],
-      quoteTranslation:
-        '核心要义：骑手在等餐聚点与同城微信群中发展出高度组织化的情报共享与跨平台切单策略，反制算法黑箱焦虑。',
-      contextNote: '方法论局限：侧重微观能动性与情感叙事，对代理商层面的资本核算着墨较浅。'
+      page: '待核对', quote: '暂无原文', contextNote: '只有示例卡片，观点和书目信息均待核对。'
     },
     operationalization: [
       { indicator: '逆向透明焦虑度', measurement: '骑手对系统路径估算偏差与降权黑箱的感知不确定性' },
@@ -621,13 +613,14 @@ export const LITERATURE_CARDS: LiteratureCard[] = [
   },
   {
     id: 'card-zhang-2025',
+    summaryOnly: true,
     citationIndex: 4,
     title: '计算社科(大语言模型): 2025_张——大语言模型驱动的社会科学模拟与方法论反思',
     authors: '张某 等',
     authorsYearShort: '张某 等, 2025',
     journal: '《社会学评论》（计算社科专刊）',
     year: '2025年第2期',
-    pages: 'p. 34–52',
+    pages: '页码待核对',
     explanationPath: 'path-resist',
     subQuestions: ['q2', 'q3'],
     graphNodeId: 'lit-zhang',
@@ -658,14 +651,7 @@ export const LITERATURE_CARDS: LiteratureCard[] = [
       { text: '模型在静态博弈复现上准确，但在涉及身体疲惫、人情面子与社群互助时显著失真。' }
     ],
     sourceExcerpt: {
-      page: 'p. 45',
-      precisePage: 'p. 45',
-      quote:
-        '“若未将本土多层转包约束与身体风险感知编码入提示词环境，大语言模型模拟往往会高估劳动者的纯经济理性退出率。”',
-      highlightPhrases: ['本土多层转包约束', '身体风险感知', '纯经济理性退出率'],
-      quoteTranslation:
-        '核心要义：大语言模型社会模拟容易陷入西方中心主义与纯经济理性预设，必须依托本土田野制度边界变量加以校准。',
-      contextNote: '方法论警示：LLM 模拟仅可作为田野假说生成辅助，不可替代质性观察证据。'
+      page: '待核对', quote: '暂无原文', contextNote: '只有示例卡片，观点和书目信息均待核对。'
     },
     operationalization: [
       { indicator: '硅基同质化偏误', measurement: 'LLM 模拟群体方差与真实田野骑手策略分布方差之偏差' },
@@ -686,8 +672,7 @@ export const EXTRA_TRACE_REFS: Record<string, ReferenceTraceItem> = {
     authorsYearShort: 'Burawoy, 1979',
     journal: 'University of Chicago Press',
     year: '1979',
-    pages: 'p. 51–74',
-    precisePage: 'p. 64',
+    pages: '页码待核对',
     basis: {
       field: '1974–75 芝加哥机械加工厂',
       method: '车间民族志 / 参与式观察',
@@ -695,14 +680,7 @@ export const EXTRA_TRACE_REFS: Record<string, ReferenceTraceItem> = {
       coreConcept: '赶工游戏',
       shortLabel: '芝加哥机械厂·车间民族志'
     },
-    quote:
-      '“Workers participate in the game of making out not because they are coerced at every second, but because the shop-floor rules allow bounded autonomy that obscures the extraction of surplus value.”',
-    highlightPhrases: [
-      'bounded autonomy',
-      'obscures the extraction of surplus value'
-    ],
-    quoteTranslation:
-      '中文意译：工人参与“赶工游戏”并非因为每时每刻受到直接强制，而是车间规则保留了有限的自主弹性，从而在超额竞赛中掩盖了剩余价值的榨取。',
+    quote: '暂无原文',
     defaultClaim:
       '只要管理方在定额博弈中让渡有限的车间自主权，工人便会通过主动参与超额竞赛“制造同意”，从而在表面自由中再生产剩余价值控制秩序。',
     contextNote: '理论源头基石：存在物理车间空间与班组计件缓冲带，外推至算法平台需重新校准。',
@@ -913,7 +891,7 @@ export const TENSION_MATRIX: TensionRow[] = [
     relation: '经验反驳',
     leftSource: 'Rosenblat & Stark (2016)',
     leftTargetId: 'card-rosenblat-2016',
-    leftSummary: '单向信息不对称与分散接单彻底瓦解了零工的集体抵抗能力。',
+    leftSummary: '接单前的信息差增加了司机判断收益的难度。该证据不足以说明集体抵抗能力消失。',
     rightSource: '孙萍 (2019)',
     rightTargetId: 'card-sun-2019',
     rightSummary: '骑手通过同城微信群情报互助、卡点报备与多平台切单开展“逆向算法实践”。',
@@ -1343,7 +1321,7 @@ export const COLD_START_STARTERS: ColdStartStarter[] = [
     autoThreadTitle: '中美平台制度边界专项比对',
     userPrompt: '请专门对比 Rosenblat & Stark (2016) 与陈龙 (2020) 的经验场域、抽样方法与制度边界差异。',
     agentReply:
-      '专项比对显示两项研究的结论冲突完全根植于雇佣制度与研究方法差异：Rosenblat & Stark (2016) 通过界面数字民族志与司机论坛分析考察北美独立承包商（无实体站点，平台直连个体），捕捉到盲派与 4.6 星自动停权等纯粹软件控制；而陈龙 (2020) 通过北京全职专送站点参与式入职观察，揭示中国“平台—代理商—站点”三级转包使站长早会训话与人情调解成为算法落地的中介前提。',
+      '前一篇考察网约车司机接单时的信息，后一篇讨论团队骑手与线下站点的管理分工。文献卡片分别列出数字民族志及论坛文本分析、参与式观察及骑手民族志。现有节选无法核实完整抽样流程，也不能单凭职业差异推断制度效应。',
     stepLabel: '对齐两篇文献的田野方法与制度边界变量',
     stepMeta: '2 篇专项比对',
     stepDetails: [
@@ -1353,7 +1331,7 @@ export const COLD_START_STARTERS: ColdStartStarter[] = [
     depositable: {
       cardTitle: '边界专项检视：独立承包商与三级外包的控制权分化',
       cardAnswer:
-        '软件去人际化控制仅在无实体站点的独立承包商契约下成立；在中国三级外包体系中，站长的人格化规训是算法转化为出勤秩序的必要中介。',
+        '现有两篇材料分别讨论信息可见性和管理分工。雇佣制度能否解释这些差异还需要额外证据。',
       conceptTerm: '组织中介阈值',
       conceptDef:
         '决定平台算法控制究竟以纯代码界面还是“系统+站长”双层耦合形态落地的雇佣转包制度门槛。'
@@ -1367,16 +1345,16 @@ export const COLD_START_STARTERS: ColdStartStarter[] = [
     autoThreadTitle: 'Q3 局部综述段落起草',
     userPrompt: '请针对子问题 Q3（算法黑箱是否必然导致原子化），起草一段带精准文献溯源的学术综述段落。',
     agentReply:
-      '已为您起草 Q3 核心段落草稿（可直接固定至右侧画布或用于综述微调）：“围绕算法信息不对称是否必然将零工压缩为原子化的被动客体，既有研究呈现出显著的情境分化。Rosenblat 与 Stark（2016）基于北美网约车的数字民族志指出，盲派界面与低星自动停权削弱了分散司机的集体议价能力；然而，当经验场域转向中国高密度城市商圈时，孙萍（2019）通过京沪骑手田野对绝对原子化命题提出了直接经验反驳，揭示骑手依托同城微信群路况互助、卡点提前报备与跨平台切单开展‘逆向算法实践’，在算法缝隙中重夺局部时间自主权。”',
-    stepLabel: '调用原文摘录与页码依据起草 Q3 学术段落',
-    stepMeta: '已嵌入 2 条溯源',
+      'Rosenblat 与 Stark（2016，p. 3762）记录了司机在接单前无法获知目的地和车费的情况。这种信息差是否也阻碍了同伴合作？孙萍（2019）的卡片为骑手交流提供了待核对的线索，目前不能据此判断互助的频率和效果。',
+    stepLabel: '展示 Q3 示例与证据边界',
+    stepMeta: '1 条节选 · 1 条待核对',
     stepDetails: [
-      '征引依据：Rosenblat & Stark (2016, p. 3761) / 孙萍 (2019, p. 54–55)'
+      '证据状态：Rosenblat & Stark (2016, p. 3762) / 孙萍 (2019，原文待核对)'
     ],
     depositable: {
       cardTitle: 'Q3 段落草稿：空间密度与微信群社群对原子化的反制',
       cardAnswer:
-        '高密度商圈的物理共在空间与微信群情报共享降低了集体行动门槛，使中国外卖骑手在算法黑箱下依然保有着“逆向算法实践”的缝隙能动性。',
+        '司机接单时的信息差是否阻碍了同伴合作？卡片中的互助线索尚待核对。',
       conceptTerm: '物理共在社群韧性',
       conceptDef:
         '依托城市高密度取餐聚点与即时通讯群组形成的非正式互助网络对算法原子化效应的抵消能力。'
@@ -1469,7 +1447,6 @@ export const INITIAL_TOPICS: TopicConfig[] = [
     defaultQuestion: INITIAL_CORE_QUESTION,
     defaultScope: CORE_QUESTION_SCOPE,
     collectionName: '数字劳动与算法控制核心集',
-    paperCount: 12
   },
   {
     id: 'grassroots-gov',
@@ -1478,7 +1455,6 @@ export const INITIAL_TOPICS: TopicConfig[] = [
       '政务平台网格化与数字留痕如何重塑基层街镇的自由裁量权与科层避责行为？',
     defaultScope: '研究边界：聚焦中国县乡“条块协同”与政务 APP 考核场景（示例切换课题）',
     collectionName: '基层治理与数字科层专题',
-    paperCount: 9
   }
 ];
 
@@ -1487,10 +1463,9 @@ export const COLLECTIONS_DATA: CollectionAlbum[] = [
     id: 'col-digital-labor',
     name: '数字劳动与算法控制核心集',
     scope: 'private',
-    ownerLabel: '个人 Zotero 同步库',
+    ownerLabel: 'Zotero 示例库',
     description:
       '聚焦外卖骑手、网约车司机与计算模拟效度的核心文献合集，已完成讨论基石拆解与页码溯源绑定。',
-    paperCount: 12,
     updatedAt: '昨天同步',
     linkedTopicId: 'digital-labor',
     linkedTopicTitle: '数字劳动与算法控制综述',
@@ -1507,7 +1482,7 @@ export const COLLECTIONS_DATA: CollectionAlbum[] = [
           'Manufacturing Consent: Changes in the Labor Process under Monopoly Capitalism',
         authorsYearShort: 'Burawoy, 1979',
         journal: 'University of Chicago Press',
-        year: '1979 · p. 51–74',
+        year: '1979',
         field: '1974-75 芝加哥机械厂',
         method: '车间民族志 / 参与式观察',
         theory: '新马克思主义劳动过程理论',
@@ -1521,10 +1496,9 @@ export const COLLECTIONS_DATA: CollectionAlbum[] = [
     id: 'col-grassroots-gov',
     name: '基层治理与数字科层专题',
     scope: 'private',
-    ownerLabel: '个人 Zotero 同步库',
+    ownerLabel: 'Zotero 示例库',
     description:
       '收录中国县乡条块协同、政务平台数字留痕、网格化问责与基层避责策略的代表性实证研究。',
-    paperCount: 9,
     updatedAt: '5天前同步',
     linkedTopicId: 'grassroots-gov',
     linkedTopicTitle: '基层治理数字化转型',
@@ -1563,7 +1537,6 @@ export const COLLECTIONS_DATA: CollectionAlbum[] = [
     ownerLabel: '劳动社会学读书会 · 4 位协作者',
     description:
       '涵盖车间制造同意、多层转包治理与全球零工比较研究，为跨制度边界校对提供理论源头与对照样本。',
-    paperCount: 8,
     updatedAt: '3天前同步',
     linkedTopicId: 'digital-labor',
     linkedTopicTitle: '数字劳动与算法控制综述',
@@ -1575,7 +1548,7 @@ export const COLLECTIONS_DATA: CollectionAlbum[] = [
           'Manufacturing Consent: Changes in the Labor Process under Monopoly Capitalism',
         authorsYearShort: 'Burawoy, 1979',
         journal: 'University of Chicago Press',
-        year: '1979 · p. 51–74',
+        year: '1979',
         field: '1974-75 芝加哥机械厂',
         method: '车间民族志',
         theory: '劳动过程理论',
@@ -1605,7 +1578,6 @@ export const COLLECTIONS_DATA: CollectionAlbum[] = [
     ownerLabel: '方法论教研组 · 6 位协作者',
     description:
       '汇总大语言模型多智能体模拟、数字民族志信效度检验与本土田野边界校准专题论文。',
-    paperCount: 6,
     updatedAt: '1周前同步',
     linkedTopicId: 'digital-labor',
     linkedTopicTitle: '数字劳动与算法控制综述',

@@ -1,3 +1,5 @@
+import { primaryPassage } from '../data/passageEvidence';
+import { modelResponse, useModelService } from '../utils/backend';
 import {
   Fragment,
   useCallback,
@@ -40,7 +42,6 @@ import {
   ReferenceTraceItem
 } from '../data/scholarData';
 import {
-  BUILTIN_READER_PAPERS,
   HIGHLIGHT_COLORS,
   HighlightColorId,
   ReaderCitation,
@@ -502,10 +503,9 @@ export function ImmersiveReaderView({
   }, []);
 
   const allAvailablePapers = useMemo(() => {
-    const builtinList = Object.values(BUILTIN_READER_PAPERS);
+
     const uploadedList = Object.values(uploadedPdfs).map((u) => u.doc);
     const seenIds = new Set<string>([
-      ...builtinList.map((d) => d.paperId),
       ...uploadedList.map((d) => d.paperId)
     ]);
     const candidateIds = new Set([
@@ -517,15 +517,12 @@ export function ImmersiveReaderView({
       const ov = paperOverviews[id] ?? resolvePaperOverview(id, cards, extraRefs, extraPapers);
       return buildFallbackReaderDoc(id, ov);
     });
-    return [...uploadedList, ...builtinList, ...extraFallbackDocs];
+    return [...uploadedList, ...extraFallbackDocs];
   }, [uploadedPdfs, extraPapers, paperOverviews, cards, extraRefs]);
 
   const currentDoc: ReaderPaperDocument = useMemo(() => {
     if (uploadedPdfs[activePaperId]) {
       return uploadedPdfs[activePaperId].doc;
-    }
-    if (BUILTIN_READER_PAPERS[activePaperId]) {
-      return BUILTIN_READER_PAPERS[activePaperId];
     }
     const matched = allAvailablePapers.find((d) => d.paperId === activePaperId);
     if (matched) return matched;
@@ -534,7 +531,22 @@ export function ImmersiveReaderView({
     return buildFallbackReaderDoc(activePaperId, overview);
   }, [activePaperId, uploadedPdfs, allAvailablePapers, paperOverviews, cards, extraRefs, extraPapers]);
 
-  const summaryOnly = !BUILTIN_READER_PAPERS[currentDoc.paperId] && !currentDoc.isUploadedPdf;
+  const summaryOnly = !currentDoc.isUploadedPdf;
+  const passage = summaryOnly ? primaryPassage(currentDoc.paperId) : undefined;
+  const online = useModelService();
+  const canAsk = online && !summaryOnly;
+  const sourceLabel = passage ? passage.locator : '卡片';
+  const readerHint = !online ? '演示模式 · AI 伴读和图表解析未连接' : '此条目未关联 PDF，暂不支持 AI 伴读';
+  useEffect(() => {
+    setAttachedExcerpt(null);
+    setSelectionBar(null);
+    setSnipMode(false);
+    setDragBox(null);
+    setLastFailedAsk(null);
+    setQaInput('');
+    setQuickThoughtInput('');
+    pendingJumpRef.current = null;
+  }, [currentDoc.paperId]);
   const currentOverview: PaperOverviewProfile = useMemo(() => {
     if (paperOverviews[currentDoc.paperId]) {
       return paperOverviews[currentDoc.paperId];
@@ -564,8 +576,8 @@ export function ImmersiveReaderView({
     );
   }, [litNodes, currentDoc.paperId, currentDoc.authorsYear, currentDoc.title]);
 
-  const currentPage =
-    currentPageByPaper[currentDoc.paperId] ?? currentDoc.defaultStartPage;
+  const currentPage = summaryOnly ? 0 : Math.min(currentDoc.totalPages, Math.max(1,
+    currentPageByPaper[currentDoc.paperId] ?? currentDoc.defaultStartPage));
 
   const messages = messagesByPaper[currentDoc.paperId] || [];
   const highlights = highlightsByPaper[currentDoc.paperId] || [];
@@ -730,8 +742,8 @@ export function ImmersiveReaderView({
         }, 100);
       }
 
-      if (desiredTab === 'pdf') {
-        const targetPg = targetJump.pageNumber ?? currentDoc.defaultStartPage;
+      if (desiredTab === 'pdf' && !summaryOnly) {
+        const targetPg = Math.max(1, Math.min(currentDoc.totalPages, targetJump.pageNumber ?? currentDoc.defaultStartPage));
         pendingJumpRef.current = {
           pageNumber: targetPg,
           anchorId: targetJump.anchorId,
@@ -824,7 +836,7 @@ export function ImmersiveReaderView({
               column: 1,
               text:
                 combinedText ||
-                `（第 ${i} 页为图像/扫描内容，可使用「框选图表解析」进行多模态识别）`
+                `（第 ${i} 页为图像/扫描内容）`
             }
           ]
         });
@@ -849,7 +861,7 @@ export function ImmersiveReaderView({
       setShowCompanion(false);
       onSelectPaper(paperId);
       setPaperMenuOpen(false);
-      showToast(`已导入《${cleanTitle}》（共 ${numPages} 页），支持自由划词提问与框选图谱解析`);
+      showToast(`已导入《${cleanTitle}》（共 ${numPages} 页），可划词和标注`);
     } catch {
       showToast('PDF 解析失败，请确认文件未加密且格式完整。');
     } finally {
@@ -1035,7 +1047,7 @@ export function ImmersiveReaderView({
     excerptOverride?: { quote: string; pageNumber: number } | null
   ) => {
     const trimmed = questionText.trim();
-    if (!trimmed || isAskingAi) return;
+    if (!canAsk || !trimmed || isAskingAi) return;
 
     const activeExcerpt = excerptOverride ?? attachedExcerpt;
     const nowTime = new Date().toLocaleTimeString('zh-CN', {
@@ -1105,7 +1117,7 @@ export function ImmersiveReaderView({
         })
       });
 
-      const data = await res.json();
+      const data = await modelResponse(res) as Awaited<ReturnType<Response['json']>>;
       if (!res.ok) {
         throw new Error(data.error || '伴读问答请求失败');
       }
@@ -1171,7 +1183,7 @@ export function ImmersiveReaderView({
   };
 
   const handleSnipMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!snipMode || !dragBox) return;
+    if (!canAsk || !snipMode || !dragBox) return;
     const container = scrollContainerRef.current;
     if (!container) return;
     const rect = container.getBoundingClientRect();
@@ -1181,7 +1193,7 @@ export function ImmersiveReaderView({
   };
 
   const handleSnipMouseUp = async () => {
-    if (!snipMode || !dragBox) return;
+    if (!canAsk || !snipMode || !dragBox) return;
     const container = scrollContainerRef.current;
     const box = dragBox;
     setDragBox(null);
@@ -1357,7 +1369,7 @@ export function ImmersiveReaderView({
           paperContext: `${currentDoc.authorsYear}《${currentDoc.title}》`
         })
       });
-      const data = await res.json();
+      const data = await modelResponse(res) as Awaited<ReturnType<Response['json']>>;
       if (!res.ok) {
         throw new Error(data.error || '多模态框选解析失败');
       }
@@ -1431,12 +1443,12 @@ export function ImmersiveReaderView({
       paperId: currentDoc.paperId,
       pageNumber: currentPage,
       kind: 'quick_thought',
-      title: `p.${currentPage} 研究随笔`,
+      title: summaryOnly ? '卡片笔记' : `p.${currentPage} 研究随笔`,
       bodyText: trimmed,
       createdAt: '刚刚'
     });
     setQuickThoughtInput('');
-    showToast(`已记录 p.${currentPage} 灵感随笔`);
+    showToast('已记录研究随笔');
   };
 
   const handleExportReaderNotes = () => {
@@ -1453,7 +1465,7 @@ export function ImmersiveReaderView({
           ? n.segments.map((s) => s.text).join('')
           : n.bodyText || '';
         return [
-          `## [p.${n.pageNumber}] ${n.title}`,
+          `## [${n.pageNumber ? 'p.'+n.pageNumber : sourceLabel}] ${n.title}`,
           n.quoteExcerpt ? `> 原文：${n.quoteExcerpt}` : '',
           body ? `${body}` : '',
           n.citations && n.citations.length > 0
@@ -1482,22 +1494,21 @@ export function ImmersiveReaderView({
 
   const handlePushAllNotesToTopic = () => {
     const allNotes = notesByPaper[currentDoc.paperId] || [];
+    if (!allNotes.length) return showToast("请先添加批注。");
     const digest = allNotes
       .slice(0, 3)
       .map((n) => {
         const txt = n.segments
           ? n.segments.map((s) => s.text).join('')
           : n.bodyText || n.quoteExcerpt || '';
-        return `[p.${n.pageNumber}] ${txt.slice(0, 68)}`;
+        return `[${n.pageNumber ? 'p.'+n.pageNumber : sourceLabel}] ${txt.slice(0, 68)}`;
       })
       .join('；');
 
     onPushInsightsToTopic({
       paperId: currentDoc.paperId,
       paperTitle: currentDoc.title,
-      summary:
-        digest ||
-        `已完成《${currentDoc.title}》第 ${currentPage} 页深度精读与证据锚定。`
+      summary: digest
     });
     showToast(`已将《${currentDoc.authorsYear}》精读洞察推送至「${activeTopicTitle}」研究画布`);
   };
@@ -1519,7 +1530,7 @@ export function ImmersiveReaderView({
       definition: note.suggestedConcept?.definition || fallbackText,
       operationalizationSummary:
         note.suggestedConcept?.operationalizationSummary ||
-        `来自《${currentDoc.title}》第 ${note.pageNumber} 页精读批注`,
+        `来自《${currentDoc.title}》${note.pageNumber ? '第 '+note.pageNumber+' 页' : sourceLabel}批注`,
       sourcePaperTitle: currentDoc.title,
       pageNumber: note.pageNumber
     };
@@ -1701,7 +1712,7 @@ export function ImmersiveReaderView({
                           </div>
                         </div>
                         <span className="shrink-0 font-mono text-[10.5px] tabular-nums text-[#78716C]">
-                          {doc.totalPages} 页
+                          {doc.isUploadedPdf ? doc.totalPages + ' 页' : primaryPassage(doc.paperId) ? '有节选' : '待核对'}
                         </span>
                       </button>
                     );
@@ -1738,7 +1749,7 @@ export function ImmersiveReaderView({
         </div>
 
         {/* Center: 3-Color Semantic Highlighter + Multimodal Snip + Warm Paper Toggle (PDF mode only) */}
-        {leftModeTab === 'pdf' ? (
+        {leftModeTab === 'pdf' && !summaryOnly ? (
           <div className="reader-tools flex shrink-0 items-center gap-2">
             <div
               className="hidden xl:flex items-center gap-1 rounded-lg border border-[#E7E3DA] bg-[#FAF9F6] p-1"
@@ -1773,7 +1784,7 @@ export function ImmersiveReaderView({
 
             <button
               type="button"
-              aria-label="框选图表解析"
+              aria-label="框选图表解析" disabled={!canAsk} title={canAsk ? undefined : readerHint}
               onClick={() => {
                 setShowCompanion(false);
                 setSnipMode((v) => !v);
@@ -1805,7 +1816,7 @@ export function ImmersiveReaderView({
           </div>
         ) : (
           <div className="reader-hint hidden xl:flex items-center gap-2 text-[11.5px] text-[#78716C]">
-            <span>单篇文献概览与伴读主页 · 右侧点击角标可直达 PDF 定位</span>
+            <span>{summaryOnly ? '文献库条目' : '本地 PDF · 页码按文件顺序'}</span>
           </div>
         )}
 
@@ -1848,7 +1859,7 @@ export function ImmersiveReaderView({
 
       {summaryOnly && (
         <p className="border-b border-stone-200 bg-white px-4 py-2 text-xs text-stone-600" role="status">
-          仅有条目摘要，尚未关联原文。请在引用前核对书目与出处。
+          {passage ? '可核对节选 · ' + passage.locator + '。其余内容为卡片整理，未附全文。' : '仅有文献卡片 · 暂无原文，书目和观点均待核对。'}
         </p>
       )}
       {/* Main Split Workspace: Left 65% (Overview Hub OR PDF Canvas) + Right 35% Chat Paper Companion */}
@@ -1857,7 +1868,7 @@ export function ImmersiveReaderView({
         <section className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           {leftModeTab === 'overview' ? (
             <PaperOverviewPanel
-              profile={currentOverview}
+              profile={currentOverview} hasPdf={!summaryOnly}
               activeTopicTitle={activeTopicTitle}
               isInTopicGraph={isInTopicGraph}
               onOpenPdfMode={() => setLeftModeTab('pdf')}
@@ -1875,6 +1886,22 @@ export function ImmersiveReaderView({
               }}
               onShowToast={showToast}
             />
+          ) : summaryOnly ? (
+            <article className="workbench-scroll min-h-0 overflow-y-auto bg-white p-6 text-sm leading-7 text-stone-700">
+              <h1 className="mb-2 text-xl font-semibold text-stone-900">{currentDoc.title}</h1>
+              <p>{currentDoc.authorsYear} · {currentDoc.journal}</p>
+              {passage ? <>
+                <h2 className="mt-6 font-semibold">原文节选 · {passage.locator}</h2>
+                <p className="text-xs text-stone-500">{passage.version} · {passage.section}</p>
+                <blockquote className="my-4 border-l-2 border-indigo-500 bg-indigo-50 p-4">{passage.quote}</blockquote>
+                <p>{passage.context}</p>
+                <a href={passage.url} target="_blank" rel="noopener noreferrer" className="text-indigo-700 underline">前往来源核对原文 ↗</a>
+              </> : <>
+                <h2 className="mt-6 font-semibold">卡片概述 · 待核对</h2>
+                <p>{currentOverview.abstractOriginal}</p>
+                <p className="mt-4 text-stone-500">暂无可定位原文。可从文献菜单导入本地 PDF 独立阅读。</p>
+              </>}
+            </article>
           ) : (
             <>
               {/* Sub-strip: Key page quick-jump pills & snip mode instruction */}
@@ -2238,7 +2265,7 @@ export function ImmersiveReaderView({
 
               <button
                 type="button"
-                onClick={handleSelectionAskAi}
+                disabled={!canAsk} title={canAsk ? undefined : readerHint} onClick={handleSelectionAskAi}
                 className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-indigo-200 hover:bg-white/15 hover:text-white whitespace-nowrap"
               >
                 <MessageSquarePlus className="h-3 w-3" />
@@ -2303,7 +2330,13 @@ export function ImmersiveReaderView({
             </nav>
           </div>
 
-          {rightTab === 'qa' ? (
+          {rightTab === 'qa' && !canAsk ? (
+            <div className="m-4 rounded-xl border border-stone-200 bg-stone-50 p-5 text-sm leading-6">
+              <strong>{readerHint}</strong>
+              <p className="mt-2 text-stone-600">{summaryOnly ? '查看卡片与来源，或导入本地 PDF 阅读和标注。' : '仍可划选文字、记录笔记并导出批注。'}</p>
+              <button className="mt-3 text-indigo-700" onClick={() => setRightTab('notes')}>记一条批注 →</button>
+            </div>
+          ) : rightTab === 'qa' ? (
             <div className="flex min-h-0 flex-1 flex-col">
               {/* Strict Grounding Scope Switcher */}
               <div className="shrink-0 border-b border-slate-100 bg-[#F8FAFC] px-4 py-2.5">
@@ -2342,7 +2375,7 @@ export function ImmersiveReaderView({
                       已载入《{currentDoc.title}》
                     </div>
                     <p className="mt-1.5 text-[11.5px] leading-relaxed text-[#64748B]">
-                      所有回答默认开启零外部脑补锁定，并附带可点击跳回原页与段落的{' '}
+                      请根据页码回查回答中的原文依据，例如{' '}
                       <span className="font-semibold text-[#B45309]">① ②</span>{' '}
                       角标。
                     </p>
@@ -2657,7 +2690,7 @@ export function ImmersiveReaderView({
               <div className="shrink-0 border-b border-slate-100 bg-[#F8FAFC] p-3.5">
                 <div className="flex items-center gap-2">
                   <span className="shrink-0 rounded bg-[#EEF2FF] px-1.5 py-0.5 font-mono text-[10.5px] font-semibold tabular-nums text-[#4F46E5]">
-                    p.{currentPage}
+                    {summaryOnly ? sourceLabel : 'p.'+currentPage}
                   </span>
                   <input
                     type="text"
@@ -2669,7 +2702,7 @@ export function ImmersiveReaderView({
                         handleAddQuickThought();
                       }
                     }}
-                    placeholder={`记录第 ${currentPage} 页的灵感或边界质疑…`}
+                    placeholder={summaryOnly ? '记录卡片笔记…' : `记录第 ${currentPage} 页的灵感或边界质疑…`}
                     className="min-w-0 flex-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs text-[#111827] placeholder:text-[#94A3B8] focus:border-[#4F46E5] focus:outline-none"
                   />
                   <button
@@ -2749,10 +2782,10 @@ export function ImmersiveReaderView({
                                 note.quoteExcerpt
                               )
                             }
-                            title={`跳回第 ${note.pageNumber} 页原文位置`}
+                            disabled={summaryOnly} title='跳回原文位置'
                             className="shrink-0 rounded bg-[#FEF3C7] px-1.5 py-0.5 font-mono text-[10.5px] font-semibold tabular-nums text-[#B45309] hover:bg-[#FDE68A]"
                           >
-                            p.{note.pageNumber} ↗
+                            {summaryOnly ? sourceLabel : 'p.'+note.pageNumber+' ↗'}
                           </button>
                         </div>
 

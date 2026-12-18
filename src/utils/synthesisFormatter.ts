@@ -85,7 +85,7 @@ function getDefaultPagesForRef(
     return normalizePageString(card.sourceExcerpt.page);
   }
   const extra = extraRefs[targetId];
-  if (extra?.pages) {
+  if (extra?.pages && !extra.pages.includes('待核对')) {
     return normalizePageString(extra.pages);
   }
   return undefined;
