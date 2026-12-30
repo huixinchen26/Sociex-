@@ -84,3 +84,14 @@
 .sx-chat .sx-bar button[aria-pressed=true]{color:var(--sx-accent)}
 .sx-reading .sx-explain{scroll-margin-block:10px}
 .sx-chat .sx-prompts>button:hover{background:#f6f5ff;border-color:#c8c1fa}
+
+/* Keep prompt tools quiet; evidence and reading content remain prominent. */
+.sx-chat .sx-prompts { gap: 5px; padding-bottom: 8px; }
+.sx-chat .sx-prompts > button { background: #f8f8fa; border: 1px solid transparent; border-radius: 7px; padding: 6px 9px; font-size: 12px; }
+.sx-chat .sx-prompts > button:hover { background: #efedff; border-color: #ded9fa; }
+.sx-chat .sx-prompts > button svg { width: 14px; height: 14px; }
+.sx-paper { border-radius: 10px; box-shadow: none; }
+.sx-reading .sx-grid button.sx-node { border-radius: 8px; box-shadow: none; }
+.sx-legend { gap: 10px; }
+.sx-legend > span { min-width: 0; }
+.sx-legend > button { margin-left: auto; }

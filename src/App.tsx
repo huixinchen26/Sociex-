@@ -2642,13 +2642,13 @@ export default function App() {
   }, [activeSubQuestion, subQuestions, tensionRows]);
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-white text-[#111827]">
+    <div className="sociex-shell flex h-dvh w-full overflow-hidden bg-white text-[#111827]">
       {/* 1. Ultra-Minimalist Left Sidebar (#F9FAFB, hidden in Fullscreen Focus Mode) */}
       <aside
         className={`${
           isFullscreen ? 'hidden' : 'hidden md:flex'
-        } shrink-0 flex-col justify-between bg-[#F9FAFB] transition-all duration-150 ${
-          sidebarCollapsed ? 'w-[58px]' : 'w-[240px]'
+        } sociex-sidebar shrink-0 flex-col justify-between bg-[#F9FAFB] transition-all duration-150 ${
+          sidebarCollapsed ? 'w-[58px]' : 'w-[224px]'
         } border-r border-[#E5E7EB]/80`}
       >
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2.5 pt-3 pb-4">
@@ -2660,7 +2660,7 @@ export default function App() {
                   <BookOpen className="h-3.5 w-3.5" />
                 </div>
                 <span className="truncate font-display text-[13.5px] font-semibold tracking-tight text-[#111827]">
-                  Sociex（经纬）
+                  Sociex
                 </span>
               </div>
             )}
@@ -2683,18 +2683,19 @@ export default function App() {
             type="button"
             onClick={() => handleCreateNewThread(null)}
             title="新建全局自由探索对话"
-            className="mb-4 flex w-full items-center justify-center gap-2 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-medium text-[#111827] transition-colors hover:border-[#D1D5DB] hover:bg-gray-50 whitespace-nowrap"
+            className="sx-primary-nav mb-5 flex w-full items-center justify-center gap-2 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-[13px] font-medium text-[#111827] transition-colors hover:border-[#D1D5DB] hover:bg-gray-50 whitespace-nowrap"
           >
             <Plus className="h-3.5 w-3.5 shrink-0 text-[#4F46E5]" />
             {!sidebarCollapsed && <span>新建对话</span>}
           </button>
 
           {/* Block 2: Primary Navigation (3 parallel top-level items: Dashboard, Reader Studio, Collections) */}
-          <nav className="mb-5 space-y-1.5">
+          <nav aria-label="主导航" className="sx-main-nav mb-6 space-y-1">
             <button
               type="button"
               onClick={() => setActiveView('dashboard')}
-              title="学术空间看板"
+              title="研究看板"
+              aria-current={activeView === 'dashboard' ? 'page' : undefined}
               className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-left text-xs transition-colors ${
                 activeView === 'dashboard'
                   ? 'bg-[#EEF2FF] font-semibold text-[#4F46E5]'
@@ -2703,14 +2704,15 @@ export default function App() {
             >
               <BarChart3 className="h-4 w-4 shrink-0" />
               {!sidebarCollapsed && (
-                <span className="truncate">学术空间看板</span>
+                <span className="truncate">研究看板</span>
               )}
             </button>
 
             <button
               type="button"
               onClick={openReader}
-              title="原文精读空间"
+              title="原文精读"
+              aria-current={activeView === 'reader' ? 'page' : undefined}
               className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-left text-xs transition-colors ${
                 activeView === 'reader'
                   ? 'bg-[#EEF2FF] font-semibold text-[#4F46E5]'
@@ -2719,14 +2721,15 @@ export default function App() {
             >
               <FileText className="h-4 w-4 shrink-0" />
               {!sidebarCollapsed && (
-                <span className="truncate">原文精读空间</span>
+                <span className="truncate">原文精读</span>
               )}
             </button>
 
             <button
               type="button"
               onClick={openComparison}
-              title="Collections 文献库"
+              title="文献库"
+              aria-current={activeView === 'collections' ? 'page' : undefined}
               className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-left text-xs transition-colors ${
                 activeView === 'collections'
                   ? 'bg-[#EEF2FF] font-semibold text-[#4F46E5]'
@@ -2735,7 +2738,7 @@ export default function App() {
             >
               <Library className="h-4 w-4 shrink-0" />
               {!sidebarCollapsed && (
-                <span className="truncate">Collections 文献库</span>
+                <span className="truncate">文献库</span>
               )}
             </button>
           </nav>
@@ -2743,17 +2746,17 @@ export default function App() {
           {/* Block 3: Section A (Recent Unassigned Free Chats) + Section B (Structured Research Topics) */}
           {!sidebarCollapsed && (
             <div className="space-y-5">
-              {/* Section A: 自由探索（Recent Chats） */}
+              {/* Section A: 自由探索 */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between px-2.5">
                   <span className="text-[11px] font-medium text-[#9CA3AF]">
-                    自由探索（Recent Chats）
+                    自由探索
                   </span>
                 </div>
 
                 {freeThreads.length === 0 ? (
                   <div className="px-2.5 py-1.5 text-[11px] text-[#9CA3AF]">
-                    点击上方「+ 新建对话」自由探索
+                    暂无对话
                   </div>
                 ) : (
                   <div className="space-y-0.5">
@@ -2842,7 +2845,7 @@ export default function App() {
                                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] font-medium text-[#4F46E5] hover:bg-[#EEF2FF]"
                               >
                                 <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                                <span>↗ 升格为新研究课题</span>
+                                <span>创建研究课题</span>
                               </button>
 
                               <button
@@ -2908,10 +2911,10 @@ export default function App() {
                 )}
               </div>
 
-              {/* Section B: 研究课题（Research Topics） */}
+              {/* Section B: 研究课题 */}
               <div className="space-y-2">
                 <div className="px-2.5 text-[11px] font-medium text-[#9CA3AF]">
-                  研究课题（Research Topics）
+                  研究课题
                 </div>
 
                 <div className="space-y-2">
@@ -3013,8 +3016,8 @@ export default function App() {
               <Settings className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">
                 {memoryMuted
-                  ? '研究偏好已暂停 · 点击配置'
-                  : '研究偏好已激活 · 点击配置'}
+                  ? '研究偏好 · 已暂停'
+                  : '研究偏好'}
               </span>
             </button>
           )}
@@ -3227,7 +3230,7 @@ export default function App() {
                           className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-[#F9FAFB] px-2 py-0.5 font-medium text-[#4B5563] transition-colors hover:border-[#D1D5DB] hover:text-[#111827] whitespace-nowrap"
                         >
                           <FolderOpen className="h-3 w-3 text-[#6B7280]" />
-                          <span>未绑定课题（自由探索模式）</span>
+                          <span>自由探索</span>
                         </button>
 
                         <div className="relative" ref={mountColMenuRef}>
@@ -3244,7 +3247,7 @@ export default function App() {
                             <span>
                               {mountedCollection
                                 ? `已挂载：${mountedCollection.name}`
-                                : '临时挂载 Collection（可选）'}
+                                : '选择文献库'}
                             </span>
                             <ChevronDown className="h-3 w-3 opacity-70" />
                           </button>
@@ -3265,7 +3268,7 @@ export default function App() {
                                     : 'text-[#374151] hover:bg-[#F9FAFB]'
                                 }`}
                               >
-                                <span>暂不指定（跨全部文献库检索）</span>
+                                <span>全部文献库</span>
                                 {!mountedCollection && (
                                   <Check className="h-3.5 w-3.5" />
                                 )}
@@ -3494,7 +3497,7 @@ export default function App() {
                           ) : (
                             <>
                               <Download className="h-3.5 w-3.5" />
-                              <span>导出研究成果</span>
+                              <span>导出</span>
                               <ChevronDown className="h-3 w-3 text-[#9CA3AF]" />
                             </>
                           )}
@@ -3510,10 +3513,7 @@ export default function App() {
                               <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#4F46E5]" />
                               <div className="min-w-0">
                                 <div className="text-xs font-medium text-[#111827]">
-                                  导出综述稿（.docx）
-                                </div>
-                                <div className="mt-0.5 text-[10.5px] text-[#6B7280]">
-                                  自动清洗为期刊成文 + 标准引文
+                                  综述稿（Word）
                                 </div>
                               </div>
                             </button>
@@ -3526,10 +3526,7 @@ export default function App() {
                               <Download className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#4F46E5]" />
                               <div className="min-w-0">
                                 <div className="text-xs font-medium text-[#111827]">
-                                  导出综述稿（.md）
-                                </div>
-                                <div className="mt-0.5 text-[10.5px] text-[#6B7280]">
-                                  自动清洗为期刊成文 + 标准引文
+                                  综述稿（Markdown）
                                 </div>
                               </div>
                             </button>
@@ -3544,10 +3541,7 @@ export default function App() {
                               <Download className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#6B7280]" />
                               <div className="min-w-0">
                                 <div className="text-xs font-medium text-[#374151]">
-                                  导出当前研究对话（.md）
-                                </div>
-                                <div className="mt-0.5 text-[10.5px] text-[#9CA3AF]">
-                                  保留追问记录与溯源步骤
+                                  当前对话（Markdown）
                                 </div>
                               </div>
                             </button>
@@ -3576,20 +3570,13 @@ export default function App() {
                 <div ref={feedRef} aria-label="Agent 对话" className="sx-feed workbench-scroll min-h-0 flex-1 overflow-y-auto">
                   <div className="mx-auto max-w-[760px] space-y-6">
                     {messages.length === 0 ? (
-                      <div className="py-10 space-y-8">
-                        <div className="space-y-2 text-center">
-                          <h1 className="mx-auto max-w-xl font-display text-lg font-semibold leading-snug text-[#111827]">
+                      <div className="sx-chat-empty">
+                        <div className="space-y-2">
+                          <h1 className="max-w-xl font-display text-xl font-semibold leading-snug text-[#111827]">
                             {isFreeChat
-                              ? '自由学术探索与跨库对话'
+                              ? '今天想研究什么？'
                               : coreQuestion}
                           </h1>
-                          <p className="text-xs text-[#6B7280]">
-                            {isFreeChat
-                              ? mountedCollection
-                                ? `已临时挂载「${mountedCollection.name}」· 支持开放式脑暴或输入 @ 引用文献`
-                                : '未绑定特定研究课题 · 可通过 @ 引用全库文献'
-                              : `已挂载「${activeTopicMeta.collectionName}」· 在下方直接提问，或输入 @ 引用文献与分析视角`}
-                          </p>
                         </div>
 
                       </div>
@@ -3673,7 +3660,7 @@ export default function App() {
 
                             </>}
                             {/* Clean Artifact Links to Reveal Split Canvas */}
-                            {(!visual || msg.depositable) && <div className="flex flex-wrap items-center gap-4 pt-1 text-xs">
+                            {(!visual || msg.depositable) && <div className="sx-artifact-links flex flex-wrap items-center gap-2 pt-1 text-xs">
                               {msg.depositable && (
                                 <button
                                   type="button"
@@ -3695,21 +3682,21 @@ export default function App() {
                                 onClick={() => openCanvasTo('graph')}
                                 className="font-medium text-[#6B7280] hover:text-[#4F46E5] whitespace-nowrap"
                               >
-                                查看生成的观点图谱 →
+                                观点图谱
                               </button>
                               <button
                                 type="button"
                                 onClick={() => openCanvasTo('matrix')}
                                 className="font-medium text-[#6B7280] hover:text-[#4F46E5] whitespace-nowrap"
                               >
-                                查看张力矩阵 →
+                                张力矩阵
                               </button>
                               <button
                                 type="button"
                                 onClick={() => openCanvasTo('synthesis')}
                                 className="font-medium text-[#6B7280] hover:text-[#4F46E5] whitespace-nowrap"
                               >
-                                长篇综述 →
+                                综述
                               </button>
                             </div>}
                           </div>
@@ -3767,7 +3754,7 @@ export default function App() {
                       </div>
                     )}
 
-                    <div className="rounded-2xl border border-[#E5E7EB] bg-white px-4 py-3 shadow-xs transition-colors focus-within:border-[#4F46E5]">
+                    <div className="sx-composer-box rounded-xl border border-[#E5E7EB] bg-white px-4 py-3 shadow-xs transition-colors focus-within:border-[#4F46E5]">
                       <textarea
                         ref={textareaRef}
                         aria-label="向 Sociex 提问"
@@ -3815,13 +3802,13 @@ export default function App() {
                             handleSendCustomPrompt();
                           }
                         }}
-                        placeholder={currentFigure ? '围绕“' + currentFigure.points[currentFigure.node].label + '”追问，或输入 @ 引用文献…' : '提一个研究问题，或输入 @ 引用文献…'}
+                        placeholder={currentFigure ? '围绕“' + currentFigure.points[currentFigure.node].label + '”追问，或输入 @ 引用文献…' : '提问，或输入 @ 引用文献…'}
                         className="w-full resize-none bg-transparent text-[13px] leading-relaxed text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none"
                       />
 
                       <div className="mt-2 flex items-center justify-between gap-2">
                         <span className="text-[11px] text-[#9CA3AF]">
-                          演示模式 · 仅查询当前资料，@ 选择文献
+                          演示模式 · 仅当前资料
                         </span>
                         <button
                           type="button"
@@ -3846,9 +3833,17 @@ export default function App() {
                         <button key={tab.id} aria-current={workspaceView === tab.id ? 'page' : undefined} onClick={() => setWorkspaceView(tab.id)}>{tab.label}</button>
                       )}
                     </nav>
-                    <button className="rc-boundary" aria-controls="canvas-boundary" aria-expanded={boundaryOpen} onClick={() => setBoundaryOpen(v => !v)}>
-                      问题边界 <ChevronDown size={14} className={boundaryOpen ? 'rotated' : ''}/>
-                    </button>
+                    <div className="rc-header-tools">
+                      <button className="rc-boundary" aria-controls="canvas-boundary" aria-expanded={boundaryOpen} onClick={() => setBoundaryOpen(v => !v)}>
+                        问题边界 <ChevronDown size={14} className={boundaryOpen ? 'rotated' : ''}/>
+                      </button>
+                      <button type="button" className="rc-icon-action" title={isFullscreen ? '退出全屏' : '展开全屏'} aria-label={isFullscreen ? '退出全屏' : '展开全屏'} onClick={() => {setCanvasMode(isFullscreen ? 'split' : 'fullscreen'); setBoundaryOpen(false);}}>
+                        {isFullscreen ? <Minimize2 size={16}/> : <Maximize2 size={16}/>}
+                      </button>
+                      <button type="button" className="rc-icon-action" title="收起研究画布" aria-label="收起研究画布" onClick={() => {setCanvasMode('closed'); setBoundaryOpen(false);}}>
+                        <X size={16}/><span className="sr-only">收起研究画布</span>
+                      </button>
+                    </div>
                   </header>
                   <Reveal open={boundaryOpen} id="canvas-boundary">
                     <div className="rc-boundary-sheet">
@@ -3857,7 +3852,7 @@ export default function App() {
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="rounded border border-indigo-200 bg-[#EEF2FF] px-1.5 py-0.5 text-[10px] font-medium text-[#4F46E5] whitespace-nowrap">
-                                自由探索临时画布
+                                临时画布
                               </span>
                               <span className="truncate text-xs font-semibold text-[#111827]">
                                 {activeThread.title}
@@ -3865,8 +3860,8 @@ export default function App() {
                             </div>
                             <div className="mt-1 text-[11px] text-[#6B7280]">
                               {mountedCollection
-                                ? `临时挂载文献库：${mountedCollection.name} · 点击顶部「归入课题」可将当前成果升格为正式研究课题资产`
-                                : '未绑定课题草稿 · 可自由整理对比表格与概念草图，点击顶部「归入课题」即可正式沉淀'}
+                                ? `文献库：${mountedCollection.name}`
+                                : '未关联课题'}
                             </div>
                           </div>
                           <button
@@ -3874,7 +3869,7 @@ export default function App() {
                             onClick={() => handleOpenPromoteModal(activeThread.id)}
                             className="shrink-0 rounded-lg border border-indigo-200 bg-[#EEF2FF] px-2.5 py-1 text-[11px] font-medium text-[#4F46E5] transition-colors hover:bg-indigo-100 whitespace-nowrap"
                           >
-                            升格为新课题
+                            创建课题
                           </button>
                         </div>
                       ) : (
@@ -4101,10 +4096,7 @@ export default function App() {
                           </button>
                         )}
                       </div>
-                      <div className="rc-layout-options">
-                        <button onClick={() => {setCanvasMode(isFullscreen ? 'split' : 'fullscreen'); setBoundaryOpen(false);}}>{isFullscreen ? '退出全屏' : '展开全屏'}</button>
-                        <button onClick={() => {setCanvasMode('closed'); setBoundaryOpen(false);}}>收起研究画布</button>
-                      </div>
+
                     </div>
                   </Reveal>
                   <div key={draftScope} className="contents">
@@ -4228,7 +4220,7 @@ export default function App() {
                       <div className="flex items-center gap-2">
                         <Sparkles className="h-3.5 w-3.5 text-amber-300" />
                         <span className="text-xs font-semibold text-[#FAF9F6]">
-                          研究助手 · 全局画布协作者
+                          研究助手
                         </span>
                         <span className="text-[11px] text-zinc-400">
                           · 当前：

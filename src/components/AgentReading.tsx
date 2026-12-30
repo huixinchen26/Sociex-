@@ -2,7 +2,7 @@ import { namedCards } from '../data/localAnswers';
 import { useRef, useState, type ReactNode } from 'react';
 import { Bookmark, BookOpen, Check, Copy, FileText, GitFork,
   Layers, ListFilter, Maximize2, MessageSquare, NotebookPen, Pencil, Quote,
-  Scale, Sunrise, Table2, X, Route, Building2, Smartphone, Info } from 'lucide-react';
+  Scale, Sunrise, Table2, X, Route, Building2, Smartphone } from 'lucide-react';
 import { primaryPassage, riderPassage, uberPassage, comparisonInterpretation } from '../data/passageEvidence';
 import { values } from '../data/comparisonTable';
 import type { LiteratureCard } from '../data/scholarData';
@@ -165,10 +165,10 @@ export function ChatPrompts({cards,fill,current,starters,shelf,reopen}:{shelf:Sh
       <div className="sx-row"><strong>已保存的视图</strong><button type="button" aria-label="关闭" onClick={()=>setMenu(undefined)}><X/></button></div>
       {saved.map((f,i)=><button type="button" key={i} onClick={()=>{reopen(f);setMenu(undefined)}}><Bookmark/><span>{f.title}<small>{f.points[f.node].label} · {f.byline}</small></span></button>)}
     </div></Modal>}
-    {point&&<><button type="button" onClick={()=>fill('请核对“'+point.label+'”这一步的原文依据。')}><Quote/>这一步的依据</button>
-      <button type="button" onClick={()=>fill('关于“'+point.label+'”，推论边界在哪里？')}><Scale/>有什么局限？</button></>}
-    {cards.length>1&&<button type="button" onClick={()=>fill('比较当前文献的核心观点和论证过程，标出各篇的解释局限。')}><Table2/>比较各篇论证</button>}
-    {starters.length>0&&<button type="button" onClick={()=>setMenu('more')}><ListFilter/>更多提示</button>}
+    {point&&<><button type="button" onClick={()=>fill('请核对“'+point.label+'”这一步的原文依据。')}><Quote/>原文依据</button>
+      <button type="button" onClick={()=>fill('关于“'+point.label+'”，推论边界在哪里？')}><Scale/>推论边界</button></>}
+    {cards.length>1&&<button type="button" onClick={()=>fill('比较当前文献的核心观点和论证过程，标出各篇的解释局限。')}><Table2/>跨篇对比</button>}
+    {starters.length>0&&<button type="button" onClick={()=>setMenu('more')}><ListFilter/>更多</button>}
     {menu==='paper'&&<PaperList cards={cards} fill={fill} close={()=>setMenu(undefined)}/>}
     {menu==='more'&&<Modal label="更多提示" close={()=>setMenu(undefined)}><div className="sx-picker">
       <div className="sx-row"><strong>更多提示</strong><button type="button" aria-label="关闭" onClick={()=>setMenu(undefined)}><X/></button></div>
@@ -228,7 +228,7 @@ export function AgentReading({figure,change,cards,fill,shelf}:{figure:ChatFigure
         <button type="button" aria-label={wide?'关闭大图':'放大视图'} title={wide?'关闭大图':'放大视图'} onClick={()=>setWide(!wide)}>{wide?<X/>:<Maximize2/>}</button>
       </div>
       <Diagram fig={figure} choose={node=>{setEditing(false);setNotice('');change({...figure,node,detail:undefined});reveal()}}/>
-      <div className="sx-row sx-legend"><Info/><span>{figure.caption}</span><button type="button" onClick={()=>{setWide(false);setPick(true)}}><BookOpen/>换一篇</button></div>
+      <div className="sx-row sx-legend"><span>{figure.caption}</span><button type="button" onClick={()=>{setWide(false);setPick(true)}}><BookOpen/>换一篇</button></div>
     </section>
     <div ref={explanation} className="sx-explain" aria-live="polite">
       <div className="sx-claim"><h4>{p.heading}</h4>

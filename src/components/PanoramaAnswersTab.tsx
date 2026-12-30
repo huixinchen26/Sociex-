@@ -623,7 +623,7 @@ export function PanoramaAnswersTab({
                 aria-expanded={openDiff === 'featured'}
               >
                 <Columns2 size={15} />
-                查看中西方机制 Diff 对比
+                中西方机制对比
               </button>
             )}
           </>
@@ -821,17 +821,18 @@ export function PanoramaAnswersTab({
             <div>
               <h2>文献全景</h2>
               <p>
-                {activeSubMeta?.label} <span>·</span> {visibleCards.length} 张回答卡{collectionSize !== undefined && " · 文献范围 " + collectionSize + " 篇"}
+                {activeSubMeta?.label} <span>·</span> {visibleCards.length} 张卡片{collectionSize !== undefined && " · 范围 " + collectionSize + " 篇"}
               </p>
             </div>
-            <button className="rc-quiet text-indigo-600 shrink-0" onClick={onOpenComparison}>
-              <Columns3 size={15} />
-              文献对比表
-            </button>
+            <div className="rc-intro-actions">
+              <button className="rc-quiet" onClick={() => setCreateOpen(true)}>
+                <Plus size={15} /> 新增文献
+              </button>
+              <button className="rc-quiet rc-table-link" onClick={onOpenComparison}>
+                <Columns3 size={15} /> 文献对比表
+              </button>
+            </div>
           </div>
-          <button className="rc-quiet mt-3" onClick={() => setCreateOpen(true)}>
-            <Plus size={14} /> 新增文献
-          </button>
           {example?.localized && (
             <div className="rc-feature">
               <button
@@ -842,7 +843,7 @@ export function PanoramaAnswersTab({
                 onClick={(e) => toggleDiff('example', e.currentTarget)}
               >
                 <Columns2 size={18} />
-                <span>查看中西方机制 Diff 对比</span>
+                <span>中西方机制对比</span>
                 <ArrowRight size={16} />
               </button>
               <Reveal id="example-comparison" open={openDiff === 'example'}>
@@ -921,7 +922,7 @@ export function PanoramaAnswersTab({
                       aria-controls={'comparison-' + card.id}
                       onClick={(e) => toggleDiff(card.id, e.currentTarget)}
                     >
-                      <Scale size={13} /> Diff 对比
+                      <Scale size={13} /> 对比
                     </button>
                   </div>
                 </div>
